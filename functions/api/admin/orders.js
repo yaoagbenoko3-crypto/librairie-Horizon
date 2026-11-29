@@ -16,6 +16,9 @@ export async function onRequestPatch({request,env}){
   const order=await env.DB.prepare("SELECT o.id,o.status,o.quantity,o.referral_code,b.price_xof FROM orders o LEFT JOIN books b ON b.id=o.book_id WHERE o.id=?").bind(id).first();
   if(!order)return json({success:false,message:"Demande introuvable."},404);
   await env.DB.prepare("UPDATE orders SET status=? WHERE id=?").bind(status,id).run();
+  if(status==="cancelled"){
+   await env.DB.prepare("UPDATE commissions SET status='cancelled' WHERE order_id=? AND status IN ('pending','approved')").bind(id).run();
+  }
   if(status==="paid"&&order.referral_code&&Number(order.price_xof)>0){
    const partner=await env.DB.prepare("SELECT id,commission_rate FROM partners WHERE referral_code=? AND status='active'").bind(order.referral_code).first();
    if(partner){
