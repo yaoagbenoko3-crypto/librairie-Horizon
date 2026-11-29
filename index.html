@@ -33,13 +33,13 @@
   <div class="form-grid"><label>Nom *<input name="lastName" autocomplete="family-name" required placeholder="Votre nom"></label><label>Prénom *<input name="firstName" autocomplete="given-name" required placeholder="Votre prénom"></label>
   <label>Pays de résidence *<select name="country" id="partnerCountry" required><option value="">Choisir un pays africain</option></select></label><label>Ville *<input name="city" required placeholder="Votre ville"></label>
   <label>Numéro WhatsApp avec indicatif *<input name="phone" type="tel" autocomplete="tel" required placeholder="Ex. +228 90 00 00 00"></label><label>Adresse e-mail<input name="email" type="email" autocomplete="email" placeholder="vous@exemple.com"></label>
-  <label class="full-field">Document d'identité (carte nationale ou passeport) *<input id="identityFile" name="identity" type="file" accept="image/jpeg,image/png,application/pdf" required><small>Formats prévus : JPG, PNG ou PDF. Taille maximale prévue : 5 Mo.</small></label>
+  <div class="full-field small-note">Aucun document d'identité n'est demandé à cette étape. Une vérification sécurisée sera organisée séparément après étude de la candidature.</div>
   <label>Moyen de réception des ristournes *<select name="payoutMethod" id="payoutMethod" required><option value="">Choisir un moyen</option><option>Mobile Money</option><option>Virement bancaire</option><option>Autre moyen à confirmer</option></select></label><label>Nom du service / opérateur<input name="provider" placeholder="Ex. MTN MoMo, Orange Money..."></label>
   <label class="full-field">Numéro ou coordonnées de réception des ristournes *<input name="payoutDetails" required placeholder="Numéro Mobile Money ou coordonnées bancaires"></label></div>
-  <label class="consent"><input type="checkbox" required> J'accepte que mes informations soient utilisées pour étudier ma candidature partenaire. Je comprends que mes documents d'identité devront être transmis par un canal sécurisé lorsque l'espace sera activé.</label>
-  <button class="btn btn-gold" type="submit">Préparer ma candidature</button><p class="small-note" id="partnerFormNotice" role="status">Activation en attente : ne saisissez pas encore vos vraies informations et ne joignez pas votre pièce d'identité.</p>
+  <label class="consent"><input name="consent" type="checkbox" required> J'accepte que mes coordonnées soient utilisées uniquement pour étudier ma candidature partenaire.</label>
+  <button class="btn btn-gold" type="submit">Préparer ma candidature</button><p class="small-note" id="partnerFormNotice" role="status">Les candidatures seront enregistrées sans document d'identité. Ne transmettez aucune pièce sensible par ce formulaire.</p>
  </form></div>
- <div class="panel partner-dashboard"><div class="eyebrow">Espace personnel</div><h3>Votre tableau de bord partenaire</h3><p>Après validation de votre inscription, vous pourrez accéder à ces informations :</p><div class="dashboard-metrics"><div><strong>—</strong><span>Ventes validées</span></div><div><strong>—</strong><span>Commissions acquises</span></div><div><strong>—</strong><span>Ristournes payées</span></div><div><strong>—</strong><span>Solde en attente</span></div></div><div class="dashboard-line"><strong>Votre lien de recommandation</strong><span>Généré après validation du compte</span></div><div class="dashboard-line"><strong>Historique des opérations</strong><span>Ventes, commissions et paiements</span></div><div class="dashboard-line"><strong>Statut du compte</strong><span class="status order">Validation requise</span></div><p class="small-note">Le tableau de bord est une maquette d'interface. Les données réelles nécessitent un compte partenaire, une base de données et une authentification sécurisée.</p></div>
+ <div class="panel partner-dashboard"><div class="eyebrow">Espace personnel</div><h3>Votre tableau de bord partenaire</h3><p>Après validation de votre inscription, vous pourrez accéder à ces informations :</p><div class="dashboard-metrics"><div><strong>—</strong><span>Ventes validées</span></div><div><strong>—</strong><span>Commissions acquises</span></div><div><strong>—</strong><span>Ristournes payées</span></div><div><strong>—</strong><span>Solde en attente</span></div></div><div class="dashboard-line"><strong>Votre lien de recommandation</strong><span>Généré après validation du compte</span></div><div class="dashboard-line"><strong>Historique des opérations</strong><span>Ventes, commissions et paiements</span></div><div class="dashboard-line"><strong>Statut du compte</strong><span class="status order">Validation requise</span></div><p class="small-note">Les comptes partenaires et le tableau de bord personnel seront activés après validation et mise en place de l'authentification partenaire.</p></div>
 </div>
 <div class="partner-rules"><strong>Conditions essentielles</strong><span>Ouvert aux résidents des pays africains · Commission cible de 10 % sur les ventes éligibles et payées · Ristournes versées après validation · Aucun paiement de commission n'est garanti avant validation de la vente et disponibilité du moyen de paiement.</span></div>
 </section>
@@ -56,9 +56,19 @@ const africanCountries=['Afrique du Sud','Algérie','Angola','Bénin','Botswana'
 const countrySelect=document.getElementById('partnerCountry');
 if(countrySelect){africanCountries.sort((a,b)=>a.localeCompare(b,'fr'));africanCountries.forEach(country=>{const option=document.createElement('option');option.value=country;option.textContent=country;countrySelect.appendChild(option);});}
 const partnerForm=document.getElementById('partnerForm');
-if(partnerForm){partnerForm.addEventListener('submit',event=>{event.preventDefault();const notice=document.getElementById('partnerFormNotice');notice.textContent='Ce formulaire n’est pas encore connecté au système sécurisé de Librairie Horizon. Aucune donnée ni pièce d’identité n’a été envoyée. N’utilisez pas encore ce formulaire pour une vraie inscription.';notice.style.color='#a52a32';});}
+if(partnerForm){partnerForm.addEventListener('submit',async event=>{
+ event.preventDefault();const notice=document.getElementById('partnerFormNotice');const data=new FormData(partnerForm);
+ const payload={lastName:data.get('lastName'),firstName:data.get('firstName'),country:data.get('country'),city:data.get('city'),phone:data.get('phone'),email:data.get('email'),consent:data.get('consent')==='on'};
+ notice.textContent='Envoi de votre candidature…';
+ try{const response=await fetch('/api/partner-applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await response.json();notice.textContent=result.message||'Une erreur est survenue.';notice.style.color=response.ok?'#176b45':'#a52a32';if(response.ok)partnerForm.reset();}
+ catch{notice.textContent='Service momentanément inaccessible. Réessayez plus tard.';notice.style.color='#a52a32';}
+});}
 
 const el=id=>document.getElementById(id);
+async function sendOrder(payload){
+ try{const response=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await response.json();alert(result.message||'Réponse reçue.');}
+ catch{alert('Service momentanément inaccessible. Contactez-nous sur WhatsApp.');}
+}
 function availabilityLabel(value){if(value==='out')return 'Épuisé';if(value==='order')return 'En commande';return 'En stock';}
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
 function render(){
@@ -68,7 +78,8 @@ function render(){
  let list=books.filter(book=>book.title.toLocaleLowerCase('fr').includes(query));
  if(filter!=='all')list=list.filter(book=>book.availability===filter);
  list.sort((a,b)=>sort==='za'?b.title.localeCompare(a.title,'fr'):a.title.localeCompare(b.title,'fr'));
- el('books').innerHTML=list.length?list.map(book=>`<article class="book"><div class="book-cover" aria-hidden="true">HORIZON</div><h3>${escapeHtml(book.title)}</h3><div class="book-bottom"><span class="ref">Réf. ${book.id}</span><span class="status ${book.availability}">${availabilityLabel(book.availability)}</span></div></article>`).join(''):'<div class="empty">Aucun livre ne correspond à votre recherche.</div>';
+ el('books').innerHTML=list.length?list.map(book=>`<article class="book"><div class="book-cover" aria-hidden="true">HORIZON</div><h3>${escapeHtml(book.title)}</h3><div class="book-bottom"><span class="ref">Réf. ${book.id}</span><span class="status ${book.availability}">${availabilityLabel(book.availability)}</span><button class="btn btn-gold order-book" type="button" data-book-id="${book.id}" data-book-title="${escapeHtml(book.title)}">Demander ce livre</button></div></article>`).join(''):'<div class="empty">Aucun livre ne correspond à votre recherche.</div>';
+ el('books').querySelectorAll('.order-book').forEach(button=>button.addEventListener('click',()=>{const title=button.dataset.bookTitle;const phone=prompt('Votre numéro WhatsApp avec indicatif :');if(!phone)return;const name=prompt('Votre nom :');if(!name)return;const city=prompt('Votre ville :');if(!city)return;const country=prompt('Votre pays :','Togo');if(!country)return;sendOrder({bookId:Number(button.dataset.bookId),customerName:name,phone,country,city,quantity:1});}));
 }
 el('search').addEventListener('input',render);el('filter').addEventListener('change',render);el('sort').addEventListener('change',render);
 el('year').textContent=new Date().getFullYear();
