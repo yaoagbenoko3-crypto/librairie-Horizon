@@ -13,7 +13,7 @@ export async function requireAdmin(request,env){
   const token=cookieValue(request,"lh_admin");
   if(!token) return null;
   const tokenHash=await digest(token);
-  const row=await env.DB.prepare("SELECT a.id,a.email,a.role FROM admin_sessions s JOIN admins a ON a.id=s.admin_id WHERE s.token_hash=? AND s.expires_at>?").bind(tokenHash,Math.floor(Date.now()/1000)).first();
+  const row=await env.DB.prepare("SELECT a.id,a.email,a.role FROM admin_sessions s JOIN admin_users a ON a.id=s.admin_id WHERE s.token_hash=? AND s.expires_at>? AND a.is_active=1").bind(tokenHash,Math.floor(Date.now()/1000)).first();
   return row||null;
 }
 export function sessionCookie(token,maxAge){
