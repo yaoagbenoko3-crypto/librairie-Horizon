@@ -18,10 +18,18 @@ export async function onRequestPatch({request,env}){
   if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
   await ensureTable(env.DB);
   const b=await request.json(),id=String(b.id||""),status=String(b.status||"");
-  const values={"En attente":"En attente","Approuvé":"Approuvé","Refusé":"Refusé"};
-  if(!id||!values[status])return json({success:false,message:"Décision invalide."},400);
-  const r=await env.DB.prepare("UPDATE partner_applications SET status=? WHERE id=?").bind(status,id).run();
-  if(!r.meta?.changes)return json({success:false,message:"Candidature introuvable."},404);
-  return json({success:true,message:"Statut de candidature mis à jour. L'accès partenaire sera activé après la mise en place de la procédure de vérification."});
+  if(!id||!["Approuvé","Refusé"].includes(status))return json({success:false,message:"Décision invalide."},400);
+  const app=await env.DB.prepare("SELECT * FROM partner_applications WHERE id=?").bind(id).first();
+  if(!app)return json({success:false,message:"Candidature introuvable."},404);
+  if(status==="Approuvé"){
+   const existing=await env.DB.prepare("SELECT id FROM partners WHERE email=? OR phone=? LIMIT 1").bind(app.email,app.phone).first();
+   if(!existing){
+    const partnerId=crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO partners(id,first_name,last_name,email,phone,country,city,payout_phone,payout_method,status,commission_rate) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+     .bind(partnerId,app.first_name,app.last_name,app.email,app.phone,app.country,app.city,app.phone,"Mobile Money","Approuvé",10).run();
+   }
+  }
+  await env.DB.prepare("UPDATE partner_applications SET status=? WHERE id=?").bind(status,id).run();
+  return json({success:true,message:status==="Approuvé"?"Candidature approuvée. Le profil partenaire a été créé avec une commission de 10 %. Les coordonnées de versement utilisent provisoirement le numéro WhatsApp fourni.":"Candidature refusée."});
  }catch{return json({success:false,message:"Décision impossible."},500);}
 }
