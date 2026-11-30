@@ -6,7 +6,7 @@ export async function onRequestPost({request,env}){
  if(supplied!=="Bearer "+env.ADMIN_SETUP_TOKEN)return json({success:false,message:"Non autorisé."},401);
  let b;try{b=await request.json();}catch{return json({success:false,message:"Données invalides."},400);}
  const email=String(b.email||"").trim().toLowerCase(),password=String(b.password||"");
- if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||password.length<14||password.length>200)return json({success:false,message:"E-mail invalide ou mot de passe trop court (14 caractères minimum)."},400);
+ if(!/^[^ @]+@[^ @]+\.[^ @]+$/.test(email)||password.length<14||password.length>200)return json({success:false,message:"E-mail invalide ou mot de passe trop court (14 caractères minimum)."},400);
  try{
   const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_users").first();
   if(Number(count?.n||0)>0)return json({success:false,message:"Un administrateur existe déjà. Initialisation fermée."},409);
