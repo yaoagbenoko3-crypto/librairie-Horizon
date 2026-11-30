@@ -6,13 +6,14 @@ export async function onRequestPost({request,env}){
  if(supplied!=="Bearer "+env.ADMIN_SETUP_TOKEN)return json({success:false,message:"Non autorisé."},401);
  let b;try{b=await request.json();}catch{return json({success:false,message:"Données invalides."},400);}
  const email=String(b.email||"").trim().toLowerCase(),password=String(b.password||"");
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<14||password.length>200)return json({success:false,message:"E-mail invalide ou mot de passe trop court (14 caractères minimum)."},400);
+ if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||password.length<14||password.length>200)return json({success:false,message:"E-mail invalide ou mot de passe trop court (14 caractères minimum)."},400);
  try{
-  const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM admins").first();
+  const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_users").first();
   if(Number(count?.n||0)>0)return json({success:false,message:"Un administrateur existe déjà. Initialisation fermée."},409);
-  const salt=randomHex(16),hash=await passwordHash(password,salt),id=crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO admins(id,email,password_hash,password_salt,role) VALUES(?,?,?,?,'admin')").bind(id,email,hash,salt).run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, admin_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (admin_id) REFERENCES admin_users(id))").run();
+  const salt=randomHex(16),hash=await passwordHash(password,salt),storedHash="pbkdf2_sha256$310000$"+salt+"$"+hash,id=crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO admin_users(id,full_name,email,password_hash,role,is_active) VALUES(?,?,?,?,?,1)").bind(id,String(b.full_name||"Administrateur").trim().slice(0,120),email,storedHash,"admin").run();
   return json({success:true,message:"Compte administrateur créé. Supprimez maintenant le secret ADMIN_SETUP_TOKEN de Cloudflare."},201);
- }catch{return json({success:false,message:"Création du compte impossible."},500);}
+ }catch{return json({success:false,message:"Création du compte impossible. Vérifiez que l'adresse e-mail n'existe pas déjà."},500);}
 }
 function randomHex(n){const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,"0")).join("");}
