@@ -53,6 +53,8 @@
   <div class="form-grid"><label>Nom *<input name="lastName" autocomplete="family-name" required placeholder="Votre nom"></label><label>Prénom *<input name="firstName" autocomplete="given-name" required placeholder="Votre prénom"></label>
   <label>Pays de résidence *<select name="country" id="partnerCountry" required><option value="">Choisir un pays africain</option></select></label><label>Ville *<input name="city" required placeholder="Votre ville"></label>
   <label>Numéro WhatsApp avec indicatif *<input name="phone" type="tel" autocomplete="tel" required placeholder="Ex. +228 90 00 00 00"></label><label>Adresse e-mail<input name="email" type="email" autocomplete="email" required placeholder="vous@exemple.com"></label>
+  <label>Créer un mot de passe *<input name="password" type="password" autocomplete="new-password" minlength="14" maxlength="200" required placeholder="14 caractères minimum"></label><label>Confirmer le mot de passe *<input name="confirmPassword" type="password" autocomplete="new-password" minlength="14" maxlength="200" required placeholder="Répétez le mot de passe"></label>
+  <div class="full-field small-note">Votre mot de passe est protégé et ne sera jamais affiché à l'administrateur. Vous pourrez vous connecter après validation de votre candidature.</div>
   <div class="full-field small-note">Aucun document d'identité n'est demandé à cette étape. Une vérification sécurisée sera organisée séparément après étude de la candidature.</div>
   <div class="full-field small-note">Les informations de paiement ne sont pas demandées à l'inscription. Elles seront recueillies uniquement lorsqu'un moyen de versement sécurisé sera disponible.</div></div>
   <label class="consent"><input name="consent" type="checkbox" required> J'accepte que mes coordonnées soient utilisées uniquement pour étudier ma candidature partenaire.</label>
@@ -77,10 +79,13 @@ if(countrySelect){africanCountries.sort((a,b)=>a.localeCompare(b,'fr'));africanC
 const partnerForm=document.getElementById('partnerForm');
 if(partnerForm){partnerForm.addEventListener('submit',async event=>{
  event.preventDefault();const notice=document.getElementById('partnerFormNotice');const data=new FormData(partnerForm);
- const payload={lastName:data.get('lastName'),firstName:data.get('firstName'),country:data.get('country'),city:data.get('city'),phone:data.get('phone'),email:data.get('email'),consent:data.get('consent')==='on'};
- notice.textContent='Envoi de votre candidature…';
+ const password=data.get('password'),confirmPassword=data.get('confirmPassword');
+ if(password!==confirmPassword){notice.textContent='Les deux mots de passe ne correspondent pas.';notice.style.color='#a52a32';return;}
+ const payload={lastName:data.get('lastName'),firstName:data.get('firstName'),country:data.get('country'),city:data.get('city'),phone:data.get('phone'),email:data.get('email'),password,confirmPassword,consent:data.get('consent')==='on'};
+ const submit=partnerForm.querySelector('button[type="submit"]');submit.disabled=true;notice.textContent='Envoi de votre candidature…';
  try{const response=await fetch('/api/partner-applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await response.json();notice.textContent=result.message||'Une erreur est survenue.';notice.style.color=response.ok?'#176b45':'#a52a32';if(response.ok)partnerForm.reset();}
  catch{notice.textContent='Service momentanément inaccessible. Réessayez plus tard.';notice.style.color='#a52a32';}
+ finally{submit.disabled=false;}
 });}
 
 // Connexion centralisée depuis le lien unique de la boutique.
