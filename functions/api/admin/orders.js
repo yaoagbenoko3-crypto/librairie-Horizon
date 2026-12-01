@@ -5,6 +5,9 @@ async function ensureFields(db){
  const info=await db.prepare("PRAGMA table_info(orders)").all(),cols=new Set((info.results||[]).map(x=>x.name));
  if(!cols.has("payment_reference"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_reference TEXT").run();
  if(!cols.has("paid_at"))await db.prepare("ALTER TABLE orders ADD COLUMN paid_at TEXT").run();
+ if(!cols.has("payment_provider"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_provider TEXT").run();
+ if(!cols.has("payment_token"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_token TEXT").run();
+ if(!cols.has("payment_mode"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_mode TEXT").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS order_stock_reservations(order_id TEXT NOT NULL,book_id TEXT NOT NULL,quantity INTEGER NOT NULL,released_at TEXT,PRIMARY KEY(order_id,book_id))").run();
 }
 export async function onRequestGet({request,env}){
@@ -12,7 +15,7 @@ export async function onRequestGet({request,env}){
  try{
   const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   await ensureFields(env.DB);
-  const rows=await env.DB.prepare("SELECT o.id,o.customer_name,o.customer_phone,o.country,o.delivery_address,o.total_amount,o.payment_method,o.payment_status,o.payment_reference,o.order_status,o.created_at,GROUP_CONCAT(i.book_title || ' × ' || i.quantity, ', ') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id ORDER BY o.created_at DESC LIMIT 150").all();
+  const rows=await env.DB.prepare("SELECT o.id,o.customer_name,o.customer_phone,o.country,o.delivery_address,o.total_amount,o.payment_method,o.payment_status,o.payment_reference,o.payment_provider,o.payment_mode,o.order_status,o.created_at,GROUP_CONCAT(i.book_title || ' × ' || i.quantity, ', ') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id ORDER BY o.created_at DESC LIMIT 150").all();
   return json({success:true,orders:rows.results||[]});
  }catch{return json({success:false,message:"Lecture des commandes impossible."},500);}
 }
