@@ -22,7 +22,8 @@ export async function onRequestPost({request,env}){
    }
   }
   if(!valid)return json({success:false,message:"E-mail ou mot de passe incorrect."},401);
-  await env.DB.prepare("DELETE FROM auth_attempts WHERE attempt_key=?").bind(attemptKey).run();\n  const token=hexRandom(32),tokenHash=await digest(token),expires=Math.floor(Date.now()/1000)+43200;
+  await env.DB.prepare("DELETE FROM auth_attempts WHERE attempt_key=?").bind(attemptKey).run();
+  const token=hexRandom(32),tokenHash=await digest(token),expires=Math.floor(Date.now()/1000)+43200;
   await env.DB.prepare("INSERT INTO admin_sessions(token_hash,admin_id,expires_at) VALUES(?,?,?)").bind(tokenHash,admin.id,expires).run();
   return new Response(JSON.stringify({success:true,admin:{id:admin.id,email:admin.email,role:admin.role}}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store","Set-Cookie":sessionCookie(token,43200)}});
  }catch{return json({success:false,message:"Connexion impossible."},500);}
