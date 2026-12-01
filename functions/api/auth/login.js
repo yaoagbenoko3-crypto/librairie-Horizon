@@ -1,4 +1,5 @@
 import {digest,passwordHash,sessionCookie} from "../../_lib/auth.js";
+import {consumeRateLimit} from "../../_lib/rate-limit.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Service indisponible."},503);
@@ -7,7 +8,10 @@ export async function onRequestPost({request,env}){
  if(!email||!password||email.length>254||password.length>200)return json({success:false,message:"Identifiants invalides."},400);
  try{
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, admin_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (admin_id) REFERENCES admin_users(id))").run();
-  const ip=request.headers.get("CF-Connecting-IP")||"unknown",attemptKey=await digest(ip+"|"+email);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const ipLimit=await consumeRateLimit(env.DB,"admin-login-ip",ip,40,900);
+  if(!ipLimit.allowed)return json({success:false,message:"Trop de tentatives depuis cette connexion. Réessayez dans 15 minutes."},429);
+  const attemptKey=await digest(ip+"|"+email);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS auth_attempts(attempt_key TEXT PRIMARY KEY,attempt_count INTEGER NOT NULL,window_start INTEGER NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
   await env.DB.prepare("INSERT INTO auth_attempts(attempt_key,attempt_count,window_start) VALUES(?,1,unixepoch()) ON CONFLICT(attempt_key) DO UPDATE SET attempt_count=CASE WHEN window_start<unixepoch()-900 THEN 1 ELSE attempt_count+1 END,window_start=CASE WHEN window_start<unixepoch()-900 THEN unixepoch() ELSE window_start END,updated_at=CURRENT_TIMESTAMP").bind(attemptKey).run();
   const attempts=await env.DB.prepare("SELECT attempt_count FROM auth_attempts WHERE attempt_key=?").bind(attemptKey).first();
