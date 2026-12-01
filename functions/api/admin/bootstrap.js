@@ -11,7 +11,7 @@ export async function onRequestPost({request,env}){
   const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_users").first();
   if(Number(count?.n||0)>0)return json({success:false,message:"Un administrateur existe déjà. Initialisation fermée."},409);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, admin_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (admin_id) REFERENCES admin_users(id))").run();
-  const salt=randomHex(16),hash=await passwordHash(password,salt),storedHash="pbkdf2_sha256$310000$"+salt+"$"+hash,id=crypto.randomUUID();
+  const salt=randomHex(16),hash=await passwordHash(password,salt),storedHash="pbkdf2_sha256$100000$"+salt+"$"+hash,id=crypto.randomUUID();
   await env.DB.prepare("INSERT INTO admin_users(id,full_name,email,password_hash,role,is_active) VALUES(?,?,?,?,?,1)").bind(id,String(b.full_name||"Administrateur").trim().slice(0,120),email,storedHash,"admin").run();
   return json({success:true,message:"Compte administrateur créé. Supprimez maintenant le secret ADMIN_SETUP_TOKEN de Cloudflare."},201);
  }catch(error){console.error("Erreur bootstrap administrateur:",error);return json({success:false,message:"Création impossible. Erreur technique : "+String(error?.message||"erreur inconnue").slice(0,180)},500);}
