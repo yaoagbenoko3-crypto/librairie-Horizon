@@ -35,7 +35,7 @@ export async function onRequestPatch({request,env}){
    if(order.payment_status==="Payée")return json({success:true,message:"Ce paiement est déjà confirmé. Aucune commission supplémentaire n'a été créée."});
    if(Number(order.total_amount)<=0)return json({success:false,message:"Le montant doit être confirmé avant de valider le paiement."},409);
    const statements=[
-    env.DB.prepare("UPDATE orders SET payment_status='Payée',payment_reference=?,paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée' AND order_status!='Annulée' AND total_amount>0").bind(reference,id),
+    env.DB.prepare("UPDATE orders SET payment_status='Payée',payment_reference=?,paid_at=CURRENT_TIMESTAMP,order_status=CASE WHEN order_status='Nouvelle' THEN 'Confirmée' ELSE order_status END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée' AND order_status!='Annulée' AND total_amount>0").bind(reference,id),
     env.DB.prepare("INSERT INTO commissions(id,partner_id,order_id,order_amount,commission_rate,commission_amount,status) SELECT ?,p.id,o.id,o.total_amount,p.commission_rate,ROUND(o.total_amount*p.commission_rate/100),'En attente' FROM orders o JOIN partners p ON p.id=o.partner_id WHERE o.id=? AND o.payment_status='Payée' AND p.status='Approuvé' AND NOT EXISTS(SELECT 1 FROM commissions c WHERE c.order_id=o.id)").bind(crypto.randomUUID(),id)
    ];
    const result=await env.DB.batch(statements);
