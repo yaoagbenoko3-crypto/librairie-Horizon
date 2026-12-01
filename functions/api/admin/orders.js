@@ -4,6 +4,7 @@ import {ensureShippingSchema} from "../../_lib/shipping.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 async function ensureFields(db){
  const info=await db.prepare("PRAGMA table_info(orders)").all(),cols=new Set((info.results||[]).map(x=>x.name));
+ if(!cols.has("archived_at"))await db.prepare("ALTER TABLE orders ADD COLUMN archived_at TEXT").run();
  if(!cols.has("payment_reference"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_reference TEXT").run();
  if(!cols.has("paid_at"))await db.prepare("ALTER TABLE orders ADD COLUMN paid_at TEXT").run();
  if(!cols.has("payment_provider"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_provider TEXT").run();
@@ -17,10 +18,31 @@ export async function onRequestGet({request,env}){
   const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   await ensureFields(env.DB);
   await ensureShippingSchema(env.DB);
-  const rows=await env.DB.prepare("SELECT o.id,o.customer_name,o.customer_phone,o.country,o.delivery_address,o.delivery_method,o.delivery_city,o.delivery_neighborhood,o.delivery_latitude,o.delivery_longitude,o.shipping_fee,o.subtotal_amount,o.tracking_number,o.shipping_carrier,o.delivery_notes,o.total_amount,o.payment_method,o.payment_status,o.payment_reference,o.payment_provider,o.payment_mode,o.order_status,o.created_at,GROUP_CONCAT(i.book_title || ' × ' || i.quantity, ', ') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id ORDER BY o.created_at DESC LIMIT 150").all();
+  const rows=await env.DB.prepare("SELECT o.id,o.archived_at,o.customer_name,o.customer_phone,o.country,o.delivery_address,o.delivery_method,o.delivery_city,o.delivery_neighborhood,o.delivery_latitude,o.delivery_longitude,o.shipping_fee,o.subtotal_amount,o.tracking_number,o.shipping_carrier,o.delivery_notes,o.total_amount,o.payment_method,o.payment_status,o.payment_reference,o.payment_provider,o.payment_mode,o.order_status,o.created_at,GROUP_CONCAT(i.book_title || ' × ' || i.quantity, ', ') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id HAVING (o.archived_at IS NULL OR ?=1) ORDER BY o.created_at DESC LIMIT 150").bind(new URL(request.url).searchParams.get("includeArchived")==="1"?1:0).all();
   return json({success:true,orders:rows.results||[]});
  }catch{return json({success:false,message:"Lecture des commandes impossible."},500);}
 }
+
+export async function onRequestDelete({request,env}){
+ if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
+ try{
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
+  await ensureFields(env.DB);
+  const b=await request.json();
+  if(b.action==="archive_completed"){
+   const result=await env.DB.prepare("UPDATE orders SET archived_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE archived_at IS NULL AND order_status IN ('Livrée','Annulée')").run();
+   await writeAudit(env.DB,admin,"Archivage groupé","Commandes","",String(result.meta?.changes||0)+" commande(s) terminée(s) ou annulée(s)");
+   return json({success:true,message:(result.meta?.changes||0)+" commande(s) archivée(s). Les paiements, articles et commissions sont conservés."});
+  }
+  const id=String(b.id||"");if(!id)return json({success:false,message:"Commande invalide."},400);
+  const order=await env.DB.prepare("SELECT id FROM orders WHERE id=?").bind(id).first();
+  if(!order)return json({success:false,message:"Commande introuvable."},404);
+  await env.DB.prepare("UPDATE orders SET archived_at=COALESCE(archived_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id).run();
+  await writeAudit(env.DB,admin,"Archivage","Commande",id,"Commande masquée; données conservées");
+  return json({success:true,message:"Commande archivée. Elle reste accessible dans les archives."});
+ }catch{return json({success:false,message:"Archivage impossible."},500);}
+}
+
 export async function onRequestPatch({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
