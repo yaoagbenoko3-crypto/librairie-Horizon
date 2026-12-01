@@ -13,8 +13,8 @@ export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Base de données indisponible."},503);
  try{
   if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
-  const body=await request.json().catch(()=>({})),limit=Math.min(12,Math.max(1,Number(body.limit)||8));
-  const rows=await env.DB.prepare("SELECT id,title,author,category,description,cover_url FROM books WHERE is_active=1 AND (author IS NULL OR author='' OR category IS NULL OR category='' OR description IS NULL OR description='' OR cover_url IS NULL OR cover_url='') ORDER BY id LIMIT ?").bind(limit).all();
+  const body=await request.json().catch(()=>({})),limit=Math.min(8,Math.max(1,Number(body.limit)||8)),afterId=String(body.afterId||"").slice(0,100);
+  const rows=await env.DB.prepare("SELECT id,title,author,category,description,cover_url FROM books WHERE is_active=1 AND (author IS NULL OR author='' OR category IS NULL OR category='' OR description IS NULL OR description='' OR cover_url IS NULL OR cover_url='') AND id>? ORDER BY id LIMIT ?").bind(afterId,limit).all();
   let enriched=0,unmatched=0,checked=0;const details=[];
   for(const book of rows.results||[]){
    checked++;
@@ -36,6 +36,6 @@ export async function onRequestPost({request,env}){
    }catch{details.push({title:book.title,status:"Recherche à réessayer"});}
   }
   const remaining=await env.DB.prepare("SELECT COUNT(*) AS total FROM books WHERE is_active=1 AND (author IS NULL OR author='' OR category IS NULL OR category='' OR description IS NULL OR description='' OR cover_url IS NULL OR cover_url='')").first();
-  return json({success:true,checked,enriched,unmatched,remaining:Number(remaining?.total||0),details});
+  return json({success:true,checked,enriched,unmatched,remaining:Number(remaining?.total||0),nextAfterId:(rows.results||[]).at(-1)?.id||afterId,hasMore:(rows.results||[]).length===limit,details});
  }catch{return json({success:false,message:"Enrichissement impossible. Réessaie dans quelques instants."},500);}
 }
