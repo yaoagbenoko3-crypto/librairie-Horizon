@@ -14,8 +14,9 @@ export async function onRequestGet({ env, request }) {
 
   if (q) {
     clauses.push("(title LIKE ? OR author LIKE ? OR category LIKE ?)");
-    const term="%" + q.replace(/[\\%_]/g, "\\    clauses.push("title LIKE ?");
-    values.push("%" + q.replace(/[\\%_]/g, "\\$&") + "%");") + "%";values.push(term,term,term);
+    const term = "%" + q.replace(/[\\%_]/g, "\\    const term="%" + q.replace(/[\\%_]/g, "\\    clauses.push("title LIKE ?");
+    values.push("%" + q.replace(/[\\%_]/g, "\\$&") + "%");") + "%";values.push(term,term,term);") + "%";
+    values.push(term,term,term);
   }
 
   if (availability === "available") {
