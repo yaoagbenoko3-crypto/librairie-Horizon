@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Librairie Horizon",
+  "short_name": "Horizon",
+  "description": "Votre librairie pour lire, apprendre et grandir.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f8fb",
+  "theme_color": "#0d1b3e",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
