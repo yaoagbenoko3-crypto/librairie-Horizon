@@ -4,7 +4,13 @@ const statusToDb={available:"En stock",order:"En commande",out:"Épuisé"};
 const statusToUi={"En stock":"available","En commande":"order","Épuisé":"out"};
 const clean=(v,n)=>String(v??"").trim().slice(0,n);
 function validPrice(v){const n=Number(v);return Number.isFinite(n)&&n>=0&&n<=100000000&&Math.round(n*100)===n*100?n:null;}
-function validCover(v){if(v==null||v==="")return "";if(typeof v!=="string"||v.length>1400000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v))return null;return v;}
+function validCover(v){
+ if(v==null||v==="")return "";
+ if(typeof v!=="string")return null;
+ if(v.length<=1400000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v))return v;
+ if(v.length<=2048){try{const u=new URL(v);if(u.protocol==="https:"&&u.hostname&&!u.username&&!u.password)return u.href;}catch{}}
+ return null;
+}
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
