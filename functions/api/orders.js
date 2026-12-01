@@ -6,7 +6,7 @@ async function ensureReservationTable(db){await db.prepare("CREATE TABLE IF NOT 
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Service temporairement indisponible."},503);
  let body;try{body=await request.json();}catch{return json({success:false,message:"Données invalides."},400);}
- const name=clean(body.customerName),phone=clean(body.phone),country=clean(body.country),city=clean(body.city),neighborhood=clean(body.neighborhood),email=clean(body.email),method=body.deliveryMethod==="pickup"?"pickup":"home",latitude=Number.isFinite(Number(body.latitude))?Number(body.latitude):null,longitude=Number.isFinite(Number(body.longitude))?Number(body.longitude):null,address=clean(body.deliveryAddress||body.address||city+", "+country);
+ const name=clean(body.customerName),phone=clean(body.phone),country=clean(body.country),city=clean(body.city),neighborhood=clean(body.neighborhood),email=clean(body.email),method=body.deliveryMethod==="pickup"?"pickup":"home",latitude=body.latitude!==undefined&&body.latitude!==null&&String(body.latitude).trim()!==""&&Number.isFinite(Number(body.latitude))?Number(body.latitude):null,longitude=body.longitude!==undefined&&body.longitude!==null&&String(body.longitude).trim()!==""&&Number.isFinite(Number(body.longitude))?Number(body.longitude):null,address=clean(body.deliveryAddress||body.address||city+", "+country);
  const requested=Array.isArray(body.items)?body.items:[{bookId:body.bookId,quantity:body.quantity||1,bookTitle:body.bookTitle}];
  if(!name||!phone||!country||!city||!requested.length||requested.length>30)return json({success:false,message:"Complétez vos coordonnées et choisissez au moins un livre."},400);
  const quantities=new Map();
