@@ -12,7 +12,8 @@ export async function onRequestPost({request,env}){
  const quantities=new Map();
  for(const item of requested){const id=String(item.bookId||"").trim(),qty=Number(item.quantity||1);if(!id||!Number.isSafeInteger(qty)||qty<1||qty>30)return json({success:false,message:"Un article du panier est invalide."},400);quantities.set(id,(quantities.get(id)||0)+qty);}
  if([...quantities.values()].some(q=>q>30))return json({success:false,message:"La quantité maximale par livre est de 30."},400);
- const referralCode=clean(body.referralCode).toUpperCase(),reserved=[];
+ const cookies=Object.fromEntries((request.headers.get("Cookie")||"").split(";").map(x=>x.trim().split("=")).filter(x=>x.length>=2).map(([k,...v])=>[k,v.join("=")]));
+ const referralCode=clean(cookies.lh_ref||body.referralCode).toUpperCase(),reserved=[];
  const ip=request.headers.get("CF-Connecting-IP")||"unknown",rateKey=await digest(ip+"|"+phone);
  try{
   await ensureReservationTable(env.DB);
