@@ -32,6 +32,7 @@ export async function onRequestPost({request,env}){
   }
   const total=items.reduce((sum,item)=>sum+item.subtotal,0);
   if(!Number.isSafeInteger(Math.round(total))||total<=0)return json({success:false,message:"Le montant de la commande est invalide."},409);
+  if(body.paymentMethod==="Tchin"&&(total<100||total>100000000))return json({success:false,message:"Le paiement Mobile Money accepte les commandes de 100 à 100 000 000 FCFA."},409);
   for(const item of items.filter(x=>x.reserve)){
    const update=await env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity-?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND is_active=1 AND stock_quantity>=? AND stock_status='En stock'").bind(item.quantity,item.id,item.quantity).run();
    if(!update.meta?.changes)throw new Error("STOCK_CHANGED:"+item.title);
