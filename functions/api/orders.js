@@ -1,3 +1,4 @@
+import {digest} from "../_lib/auth.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const clean=v=>String(v??"").trim().replace(/[<>]/g,"").slice(0,240);
 async function ensureReservationTable(db){await db.prepare("CREATE TABLE IF NOT EXISTS order_stock_reservations(order_id TEXT NOT NULL,book_id TEXT NOT NULL,quantity INTEGER NOT NULL,released_at TEXT,PRIMARY KEY(order_id,book_id))").run();}
@@ -11,8 +12,13 @@ export async function onRequestPost({request,env}){
  for(const item of requested){const id=String(item.bookId||"").trim(),qty=Number(item.quantity||1);if(!id||!Number.isSafeInteger(qty)||qty<1||qty>30)return json({success:false,message:"Un article du panier est invalide."},400);quantities.set(id,(quantities.get(id)||0)+qty);}
  if([...quantities.values()].some(q=>q>30))return json({success:false,message:"La quantité maximale par livre est de 30."},400);
  const referralCode=clean(body.referralCode).toUpperCase(),reserved=[];
+ const ip=request.headers.get("CF-Connecting-IP")||"unknown",rateKey=await digest(ip+"|"+phone);
  try{
   await ensureReservationTable(env.DB);
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS order_rate_limits(rate_key TEXT PRIMARY KEY,attempt_count INTEGER NOT NULL,window_start INTEGER NOT NULL)").run();
+  await env.DB.prepare("INSERT INTO order_rate_limits(rate_key,attempt_count,window_start) VALUES(?,1,unixepoch()) ON CONFLICT(rate_key) DO UPDATE SET attempt_count=CASE WHEN window_start<unixepoch()-3600 THEN 1 ELSE attempt_count+1 END,window_start=CASE WHEN window_start<unixepoch()-3600 THEN unixepoch() ELSE window_start END").bind(rateKey).run();
+  const rate=await env.DB.prepare("SELECT attempt_count FROM order_rate_limits WHERE rate_key=?").bind(rateKey).first();
+  if(Number(rate?.attempt_count||0)>12)return json({success:false,message:"Trop de demandes depuis ce réseau. Réessayez plus tard ou contactez la librairie."},429);
   const items=[];
   for(const [id,quantity] of quantities){
    const book=await env.DB.prepare("SELECT id,title,price,stock_quantity,stock_status FROM books WHERE id=? AND is_active=1").bind(id).first();
