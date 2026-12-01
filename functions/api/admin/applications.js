@@ -1,4 +1,5 @@
 import {requireAdmin} from "../../_lib/auth.js";
+import {writeAudit} from "../../_lib/audit.js";
 import {ensurePartnerSchema} from "../../_lib/partner-schema.js";
 import {digest,randomHex} from "../../_lib/partner-auth.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
@@ -8,7 +9,7 @@ async function ensureTable(db){
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
-  if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   await ensureTable(env.DB);
   const rows=await env.DB.prepare("SELECT id,last_name,first_name,country,city,phone,email,status,created_at FROM partner_applications ORDER BY created_at DESC LIMIT 100").all();
   return json({success:true,applications:rows.results||[]});
@@ -25,6 +26,7 @@ export async function onRequestPatch({request,env}){
   if(!app)return json({success:false,message:"Candidature introuvable."},404);
   if(status==="Refusé"){
    await env.DB.prepare("UPDATE partner_applications SET status='Refusé' WHERE id=?").bind(id).run();
+   await writeAudit(env.DB,admin,"Refus candidature","Candidature",id);
    return json({success:true,message:"Candidature refusée."});
   }
   let partner=await env.DB.prepare("SELECT * FROM partners WHERE application_id=? OR email=? OR phone=? LIMIT 1").bind(id,app.email,app.phone).first();
@@ -37,6 +39,7 @@ export async function onRequestPatch({request,env}){
    await env.DB.prepare("UPDATE partners SET application_id=?,status='Approuvé',commission_rate=10 WHERE id=?").bind(id,partner.id).run();
   }
   await env.DB.prepare("UPDATE partner_applications SET status='Approuvé' WHERE id=?").bind(id).run();
+  await writeAudit(env.DB,admin,"Approbation candidature","Candidature",id,partner.referral_code||"");
   const credentials=await env.DB.prepare("SELECT partner_id FROM partner_credentials WHERE partner_id=?").bind(partner.id).first();
   if(credentials)return json({success:true,message:"Candidature approuvée. Le compte partenaire est déjà activé."});
   const token=randomHex(32),tokenHash=await digest(token),expires=Math.floor(Date.now()/1000)+86400;
