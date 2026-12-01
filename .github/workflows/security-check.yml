@@ -1,0 +1,42 @@
+name: Security checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "security/**"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-security-basics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            node --input-type=module --check < "$file"
+          done < <(find functions -type f -name '*.js' -print0)
+      - name: Check patch whitespace
+        run: git diff --check
+      - name: Ensure partner dashboard does not select customer identity
+        run: |
+          if grep -Eq 'o\.customer_name|o\.customer_phone|o\.customer_email' functions/api/partner/dashboard.js; then
+            echo "Partner dashboard must not expose customer identity fields."
+            exit 1
+          fi
+      - name: Ensure shared session guards include origin checks
+        run: |
+          grep -q 'isSameOriginMutation(request)' functions/_lib/auth.js
+          grep -q 'isSameOriginMutation(request)' functions/_lib/partner-auth.js
