@@ -6,7 +6,9 @@ export async function passwordHash(password,salt){
 }
 export function cookieValue(request,name){
   const part=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(name+"="));
-  return part ? decodeURIComponent(part.slice(name.length+1)) : "";
+  if (!part) return "";
+  try { return decodeURIComponent(part.slice(name.length+1)); }
+  catch { return ""; }
 }
 export function isSameOriginMutation(request) {
   if (["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) return true;
