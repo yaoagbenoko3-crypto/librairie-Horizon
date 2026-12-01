@@ -16,7 +16,8 @@ export async function onRequestPost({request,env}) {
     const row=await env.DB.prepare("SELECT p.id,p.status,c.password_hash,c.password_salt FROM partners p JOIN partner_credentials c ON c.partner_id=p.id WHERE p.email=? COLLATE NOCASE").bind(email).first();
     const hash=await passwordHash(password,row?.password_salt||"invalid-partner-salt");
     if(!row||row.status!=="Approuvé"||hash!==row.password_hash) return json({success:false,message:"E-mail ou mot de passe incorrect."},401);
-    await env.DB.prepare("DELETE FROM auth_attempts WHERE attempt_key=?").bind(attemptKey).run();\n    const token=randomHex(32), tokenHash=await digest(token), maxAge=43200;
+    await env.DB.prepare("DELETE FROM auth_attempts WHERE attempt_key=?").bind(attemptKey).run();
+    const token=randomHex(32), tokenHash=await digest(token), maxAge=43200;
     await env.DB.prepare("INSERT INTO partner_sessions(token_hash,partner_id,expires_at) VALUES(?,?,?)").bind(tokenHash,row.id,Math.floor(Date.now()/1000)+maxAge).run();
     return new Response(JSON.stringify({success:true,message:"Connexion réussie."}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store","Set-Cookie":partnerCookie(token,maxAge)}});
   } catch { return json({success:false,message:"Connexion impossible."},500); }
