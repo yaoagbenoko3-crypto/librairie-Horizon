@@ -32,9 +32,21 @@ export async function applyTchinPayment(db,data){
   if(!result[0]?.meta?.changes)return {ok:false,status:409,message:"La commande n'a pas pu être confirmée."};
   return {ok:true,paid:true,status:200,message:"Paiement confirmé par Tchin."};
  }
- if(status==="failed"||status==="cancelled"){
-  await db.prepare("UPDATE orders SET payment_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status NOT IN ('Payée','Test réussie')").bind(status==="failed"?"Échouée":"Annulée",order.id).run();
-  return {ok:true,status:200,message:status==="failed"?"Paiement refusé. Vous pouvez réessayer.":"Paiement annulé."};
+ if(status==="failed"){
+  await db.prepare("UPDATE orders SET payment_status='Échouée',updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status NOT IN ('Payée','Test réussie')").bind(order.id).run();
+  return {ok:true,status:200,message:"Paiement refusé. Vous pouvez réessayer."};
+ }
+ if(status==="cancelled"){
+  if(order.order_status==="Annulée")return {ok:true,status:200,message:"Commande déjà annulée."};
+  const reservations=await db.prepare("SELECT book_id,quantity FROM order_stock_reservations WHERE order_id=? AND released_at IS NULL").bind(order.id).all();
+  const statements=[db.prepare("UPDATE orders SET payment_status='Annulée',order_status='Annulée',updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status NOT IN ('Payée','Test réussie') AND order_status!='Annulée'").bind(order.id)];
+  for(const item of reservations.results||[]){
+   statements.push(db.prepare("UPDATE books SET stock_quantity=stock_quantity+?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.quantity,item.book_id));
+   statements.push(db.prepare("UPDATE order_stock_reservations SET released_at=CURRENT_TIMESTAMP WHERE order_id=? AND book_id=? AND released_at IS NULL").bind(order.id,item.book_id));
+  }
+  statements.push(db.prepare("UPDATE commissions SET status='Annulée',paid_at=NULL WHERE order_id=? AND status IN ('En attente','Validée')").bind(order.id));
+  await db.batch(statements);
+  return {ok:true,status:200,message:"Paiement annulé. La commande est annulée, retirée des ventes et le stock est restitué."};
  }
  return {ok:true,pending:true,status:200,message:"Paiement toujours en attente de confirmation."};
 }
