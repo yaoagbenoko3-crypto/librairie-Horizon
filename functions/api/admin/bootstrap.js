@@ -14,6 +14,6 @@ export async function onRequestPost({request,env}){
   const salt=randomHex(16),hash=await passwordHash(password,salt),storedHash="pbkdf2_sha256$310000$"+salt+"$"+hash,id=crypto.randomUUID();
   await env.DB.prepare("INSERT INTO admin_users(id,full_name,email,password_hash,role,is_active) VALUES(?,?,?,?,?,1)").bind(id,String(b.full_name||"Administrateur").trim().slice(0,120),email,storedHash,"admin").run();
   return json({success:true,message:"Compte administrateur créé. Supprimez maintenant le secret ADMIN_SETUP_TOKEN de Cloudflare."},201);
- }catch{return json({success:false,message:"Création du compte impossible. Vérifiez que l'adresse e-mail n'existe pas déjà."},500);}
+ }catch(error){console.error("Erreur bootstrap administrateur:",error);return json({success:false,message:"Création impossible. Erreur technique : "+String(error?.message||"erreur inconnue").slice(0,180)},500);}
 }
 function randomHex(n){const a=new Uint8Array(n);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,"0")).join("");}
