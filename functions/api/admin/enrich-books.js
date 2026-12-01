@@ -22,6 +22,25 @@ function plainDescription(value){
   if(value&&typeof value==="object"&&typeof value.value==="string")return plainDescription(value.value);
   return "";
 }
+function inferCategory(title,description=""){
+  const t=norm(title+" "+description);
+  const rules=[
+    ["Finance et investissement",/argent|finance|invest|epargne|millionnaire|richesse|trading|trader|bitcoin|buffett|bourse|money|wealth|capital/],
+    ["Entrepreneuriat et management",/entreprise|business|entrepreneur|leadership|manager|management|strategie|negociation|vendre|vente|sell|marketing|commercial|startup/],
+    ["Développement personnel",/habitude|mindset|succes|reussir|confiance|objectif|discipline|motivation|potentiel|pensee|obstacle|effet cumule|developpement personnel/],
+    ["Psychologie et relations humaines",/psycholog|emotion|stress|manipulation|comportement|relations|amis|communiquer|communication|parler|convaincre|persuasion|hypocrisie/],
+    ["Littérature et romans",/roman|litterature|etranger|peste|petit prince|kunta|prince$|voyage|lumiere en nous|douleur intime/],
+    ["Histoire et civilisation",/histoire|afrique noire|civilisation|precoloniale|gandhi|nation negre|coloniale/],
+    ["Langues et apprentissage",/anglais|allemand|russe|english|vocabulary|grammaire|expressions|mots a connaitre|let.s go/],
+    ["Éducation et parentalité",/eduquer|education|enfant|naissance|apprendre|enseignement|scolaire|pedagogie/],
+    ["Spiritualité et religion",/spirit|foi|dieu|biblique|priere|delivrance|accords tolt|secret/],
+    ["Cuisine et gastronomie",/cuisine|salades|larousse|recette|gastronomie|soleil/],
+    ["Sciences et santé",/science|medecine|sante|guerison|blessures|intelligence emotionnelle/],
+    ["Art et loisirs",/art de la guerre|chandeliers japonais|photographie|dessin|musique|sport/]
+  ];
+  for(const [category,re] of rules)if(re.test(t))return category;
+  return "";
+}
 async function getJson(url){
   const response=await fetch(url,{headers:{"Accept":"application/json","User-Agent":"LibrairieHorizon/1.0 (catalogue enrichment)"}});
   if(!response.ok)throw new Error("HTTP "+response.status);
@@ -91,7 +110,8 @@ export async function onRequestPost({request,env}){
         if(!result){
           try{result=await findOpenLibrary(book.title);}catch(error){openLibraryError=String(error?.message||"Erreur Open Library").slice(0,80);}
         }
-        if(!result){
+        const inferredCategory=result?.category||inferCategory(book.title,result?.description||"");
+        if(!result&&!inferredCategory){
           unmatched++;
           const reason=googleError&&openLibraryError
             ? "Sources indisponibles ("+googleError+" / "+openLibraryError+")"
@@ -99,12 +119,13 @@ export async function onRequestPost({request,env}){
           details.push({title:book.title,status:"À vérifier",reason});
           continue;
         }
-        const changed=!!(result.author||result.category||result.description||result.cover);
+        result=result||{};
+        const changed=!!(result.author||inferredCategory||result.description||result.cover);
         await env.DB.prepare("UPDATE books SET author=COALESCE(NULLIF(author,''),?),category=COALESCE(NULLIF(category,''),?),description=COALESCE(NULLIF(description,''),?),cover_url=COALESCE(NULLIF(cover_url,''),?),updated_at=CURRENT_TIMESTAMP WHERE id=?")
-          .bind(result.author||null,result.category||null,result.description||null,result.cover||null,book.id).run();
+          .bind(result.author||null,inferredCategory||null,result.description||null,result.cover||null,book.id).run();
         if(changed){
           enriched++;
-          details.push({title:book.title,status:"Informations trouvées",source:result.source,cover:!!result.cover,author:!!result.author,description:!!result.description});
+          details.push({title:book.title,status:"Informations trouvées",source:result.source||"Catégorisation thématique",cover:!!result.cover,author:!!result.author,category:!!inferredCategory,description:!!result.description});
         }else{
           unmatched++;
           details.push({title:book.title,status:"À vérifier",reason:"La source ne fournit aucune donnée exploitable"});
