@@ -4,7 +4,7 @@ const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-sto
 const statusToDb={available:"En stock",order:"En commande",out:"Épuisé"};
 const statusToUi={"En stock":"available","En commande":"order","Épuisé":"out"};
 const clean=(v,n)=>String(v??"").trim().slice(0,n);
-function validPrice(v){const n=Number(v);return Number.isFinite(n)&&n>0&&n<=100000000&&Math.round(n)===n?n:null;}
+function validPrice(v){const n=Number(v);return Number.isFinite(n)&&n>=0&&n<=100000000&&Math.round(n)===n?n:null;}
 function validCover(v){
  if(v==null||v==="")return "";
  if(typeof v!=="string")return null;
@@ -25,7 +25,7 @@ export async function onRequestPost({request,env}){
  try{
   const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   const b=await request.json(),title=clean(b.title,200),availability=String(b.availability||"available"),price=validPrice(b.priceXof??0),description=clean(b.description,4000),author=clean(b.author,200),category=clean(b.category,120),cover=validCover(b.coverUrl),qty=Number(b.stockQuantity??(availability==="available"?1:0));
-  if(!title||!statusToDb[availability]||price===null||cover===null||!Number.isSafeInteger(qty)||qty<0||qty>100000)return json({success:false,message:"Vérifie le titre, le prix, la photo et la quantité."},400);
+  if(!title||!statusToDb[availability]||price===null||price<=0||cover===null||!Number.isSafeInteger(qty)||qty<0||qty>100000)return json({success:false,message:"Vérifie le titre, le prix, la photo et la quantité."},400);
   const id=crypto.randomUUID();
   await env.DB.prepare("INSERT INTO books(id,title,author,category,description,cover_url,price,stock_quantity,stock_status,is_active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind(id,title,author||null,category||null,description||null,cover||null,price,qty,statusToDb[availability]).run();
   await writeAudit(env.DB,admin,"Création","Livre",id,title);
