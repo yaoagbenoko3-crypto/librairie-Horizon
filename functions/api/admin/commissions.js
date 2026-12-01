@@ -1,7 +1,7 @@
 import {requireAdmin} from "../../_lib/auth.js";
 import {writeAudit} from "../../_lib/audit.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
-async function ensureFields(db){const info=await db.prepare("PRAGMA table_info(commissions)").all(),cols=new Set((info.results||[]).map(x=>x.name));if(!cols.has("paid_reference"))await db.prepare("ALTER TABLE commissions ADD COLUMN paid_reference TEXT");}
+async function ensureFields(db){const info=await db.prepare("PRAGMA table_info(commissions)").all(),cols=new Set((info.results||[]).map(x=>x.name));if(!cols.has("paid_reference"))await db.prepare("ALTER TABLE commissions ADD COLUMN paid_reference TEXT").run();}
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
