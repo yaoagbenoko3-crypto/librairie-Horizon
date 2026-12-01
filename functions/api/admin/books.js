@@ -23,7 +23,7 @@ export async function onRequestGet({request,env}){
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
-  if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   const b=await request.json(),title=clean(b.title,200),availability=String(b.availability||"available"),price=validPrice(b.priceXof??0),description=clean(b.description,4000),author=clean(b.author,200),category=clean(b.category,120),cover=validCover(b.coverUrl),qty=Number(b.stockQuantity??(availability==="available"?1:0));
   if(!title||!statusToDb[availability]||price===null||cover===null||!Number.isSafeInteger(qty)||qty<0||qty>100000)return json({success:false,message:"Vérifie le titre, le prix, la photo et la quantité."},400);
   const id=crypto.randomUUID();
