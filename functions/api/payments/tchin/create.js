@@ -40,7 +40,8 @@ export async function onRequestPost({request,env}){
    await env.DB.prepare("UPDATE orders SET payment_provider=NULL,payment_mode=NULL WHERE id=? AND payment_token IS NULL").bind(orderId).run();
    return json({success:false,message:data?.message||"Impossible de créer le paiement Tchin. Votre commande reste enregistrée."},502);
   }
-  await env.DB.prepare("UPDATE orders SET payment_token=?,payment_reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_provider='Tchin' AND payment_token IS NULL").bind(token,token,orderId).run();
+  const saved=await env.DB.prepare("UPDATE orders SET payment_token=?,payment_reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_provider='Tchin' AND payment_token IS NULL").bind(token,token,orderId).run();
+  if(!saved.meta?.changes)return json({success:false,message:"Le paiement a été créé mais sa référence n'a pas pu être enregistrée. Contactez la librairie avant de recommencer."},500);
   return json({success:true,token,payment_url:paymentUrl,mode,message:mode==="test"?"Paiement en mode test. Aucun argent réel ne sera débité.":"Ouvrez la page sécurisée pour confirmer votre paiement."});
  }catch{return json({success:false,message:"Impossible de préparer le paiement."},500);}
 }
