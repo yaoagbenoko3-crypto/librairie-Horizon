@@ -11,7 +11,7 @@ export async function onRequestPost({request,env}){
   let valid=false;
   if(admin?.is_active===1){
    const parts=String(admin.password_hash||"").split("$");
-   if(parts.length===4&&parts[0]==="pbkdf2_sha256"&&parts[1]==="310000"){
+   if(parts.length===4&&parts[0]==="pbkdf2_sha256"&&parts[1]==="100000"){
     const calculated=await passwordHash(password,parts[2]);
     valid=calculated===parts[3];
    }
