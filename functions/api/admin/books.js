@@ -1,4 +1,5 @@
 import {requireAdmin} from "../../_lib/auth.js";
+import {writeAudit} from "../../_lib/audit.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 const statusToDb={available:"En stock",order:"En commande",out:"Épuisé"};
 const statusToUi={"En stock":"available","En commande":"order","Épuisé":"out"};
@@ -14,7 +15,7 @@ function validCover(v){
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
-  if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   const rows=await env.DB.prepare("SELECT id,title,author,category,description,cover_url,price,is_active,stock_quantity,stock_status FROM books ORDER BY title COLLATE NOCASE").all();
   return json({success:true,books:(rows.results||[]).map(b=>({...b,price_xof:b.price,availability:statusToUi[b.stock_status]||"out",active:b.is_active}))});
  }catch{return json({success:false,message:"Lecture impossible."},500);}
@@ -27,6 +28,7 @@ export async function onRequestPost({request,env}){
   if(!title||!statusToDb[availability]||price===null||cover===null||!Number.isSafeInteger(qty)||qty<0||qty>100000)return json({success:false,message:"Vérifie le titre, le prix, la photo et la quantité."},400);
   const id=crypto.randomUUID();
   await env.DB.prepare("INSERT INTO books(id,title,author,category,description,cover_url,price,stock_quantity,stock_status,is_active) VALUES(?,?,?,?,?,?,?,?,?,1)").bind(id,title,author||null,category||null,description||null,cover||null,price,qty,statusToDb[availability]).run();
+  await writeAudit(env.DB,admin,"Création","Livre",id,title);
   return json({success:true,id},201);
  }catch{return json({success:false,message:"Création impossible. Vérifie les informations et réessaie."},500);}
 }
@@ -49,6 +51,7 @@ export async function onRequestPatch({request,env}){
   const active=b.active===undefined?Number(current.is_active):Number(b.active);
   if(!title||!statusToDb[availability]||price===null||cover===null||!Number.isSafeInteger(qty)||qty<0||qty>100000||![0,1].includes(active))return json({success:false,message:"Modification invalide. Vérifie les champs."},400);
   await env.DB.prepare("UPDATE books SET title=?,author=?,category=?,description=?,cover_url=?,price=?,stock_quantity=?,stock_status=?,is_active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(title,author||null,category||null,description||null,cover||null,price,qty,statusToDb[availability],active,id).run();
+  await writeAudit(env.DB,admin,"Modification","Livre",id,title+" · "+price+" FCFA · stock "+qty);
   return json({success:true,message:"Livre mis à jour."});
  }catch{return json({success:false,message:"Modification impossible."},500);}
 }
