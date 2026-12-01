@@ -11,7 +11,7 @@ export async function onRequestGet({request,env}){
   const partner=await requirePartner(request,env);if(!partner)return json({success:false,message:"Authentification partenaire requise."},401);
   await ensureReminderTables(env.DB);
   const row=await env.DB.prepare("SELECT email_opt_in,consented_at,revoked_at,last_email_sent_at FROM partner_reminder_preferences WHERE partner_id=?").bind(partner.id).first();
-  const activity=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_share_events WHERE partner_id=? AND date(shared_at)=date('now')").bind(partner.id).first();
+  const activity=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_share_events WHERE partner_id=? AND date(shared_at)=date('now','+1 hour')").bind(partner.id).first();
   return json({success:true,enabled:Number(row?.email_opt_in||0)===1,consentedAt:row?.consented_at||null,revokedAt:row?.revoked_at||null,email:partner.email||null,hasSharedToday:Number(activity?.n||0)>0});
  }catch{return json({success:false,message:"Impossible de charger vos préférences."},500);}
 }
