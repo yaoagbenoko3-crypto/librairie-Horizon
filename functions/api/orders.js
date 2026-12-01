@@ -17,7 +17,7 @@ export async function onRequestPost({request,env}){
   if(referralCode){const partner=await env.DB.prepare("SELECT id FROM partners WHERE referral_code=? AND status='Approuvé'").bind(referralCode).first();if(partner)partnerId=partner.id;}
   const customerId=crypto.randomUUID(),orderId=crypto.randomUUID();
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO customers(id,full_name,phone,email,country,city) VALUES(?,?,?,?,?,?)").bind(customerId,name,phone,country,clean(b.email)||null,country,city),
+   env.DB.prepare("INSERT INTO customers(id,full_name,phone,email,country,city) VALUES(?,?,?,?,?,?)").bind(customerId,name,phone,clean(b.email)||null,country,city),
    env.DB.prepare("INSERT INTO orders(id,customer_id,partner_id,customer_name,customer_phone,delivery_address,country,total_amount,payment_method,payment_status,order_status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(orderId,customerId,partnerId,name,phone,city+", "+country,country,total,"À confirmer","En attente","Nouvelle"),
    env.DB.prepare("INSERT INTO order_items(id,order_id,book_id,book_title,quantity,unit_price,subtotal) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),orderId,book?.id||null,title,quantity,unitPrice,total)
   ]);
