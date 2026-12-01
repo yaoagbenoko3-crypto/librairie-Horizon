@@ -9,7 +9,7 @@ export async function applyTchinPayment(db,data){
  if(!token)return {ok:false,status:400,message:"Référence de paiement absente."};
  const order=await db.prepare("SELECT id,partner_id,total_amount,payment_status,order_status,payment_token,payment_mode FROM orders WHERE payment_token=? AND payment_provider='Tchin'").bind(token).first();
  if(!order)return {ok:false,status:404,message:"Commande associée introuvable."};
- if(order.payment_status==="Payée")return {ok:true,already:true,status:200,message:"Paiement déjà enregistré."};
+ if(order.payment_status==="Payée"||order.payment_status==="Test réussie")return {ok:true,already:true,status:200,message:"Paiement déjà enregistré."};
  if(order.order_status==="Annulée")return {ok:false,status:409,message:"Commande annulée."};
  const mode=String(data.mode||"");
  if(!["test","live"].includes(mode)||mode!==String(order.payment_mode||""))return {ok:false,status:409,message:"Mode de paiement incohérent."};
@@ -19,8 +19,11 @@ export async function applyTchinPayment(db,data){
  const status=String(data.status||"");
  if(status==="completed"){
   if(mode==="test"){
-   await db.prepare("UPDATE orders SET payment_status='Test réussie',payment_reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée'").bind(token,order.id).run();
-   return {ok:true,test:true,status:200,message:"Paiement de test vérifié. Aucun encaissement réel ni commission n'a été enregistré."};
+   const reservations=await db.prepare("SELECT book_id,quantity FROM order_stock_reservations WHERE order_id=? AND released_at IS NULL").bind(order.id).all();
+   const statements=[db.prepare("UPDATE orders SET payment_status='Test réussie',payment_reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status NOT IN ('Payée','Test réussie')").bind(token,order.id)];
+   for(const item of reservations.results||[]){statements.push(db.prepare("UPDATE books SET stock_quantity=stock_quantity+?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.quantity,item.book_id));statements.push(db.prepare("UPDATE order_stock_reservations SET released_at=CURRENT_TIMESTAMP WHERE order_id=? AND book_id=? AND released_at IS NULL").bind(order.id,item.book_id));}
+   await db.batch(statements);
+   return {ok:true,test:true,status:200,message:"Paiement de test vérifié. Aucun encaissement réel ni commission n'a été enregistré ; le stock a été restitué."};
   }
   const result=await db.batch([
    db.prepare("UPDATE orders SET payment_status='Payée',payment_reference=?,paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée' AND order_status!='Annulée' AND total_amount=?").bind(token,order.id,Number(order.total_amount)),
