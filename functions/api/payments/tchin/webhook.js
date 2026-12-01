@@ -1,4 +1,4 @@
-import {ensureTchinFields,verifyTchinSignature,applyTchinPayment} from "../../../../_lib/tchin.js";
+import {ensureTchinFields,verifyTchinSignature,applyTchinPayment} from "../../../_lib/tchin.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 export async function onRequestPost({request,env}){
  if(!env?.DB||!env.TCHIN_PRIVATE_KEY)return json({success:false,message:"Webhook non configuré."},503);
