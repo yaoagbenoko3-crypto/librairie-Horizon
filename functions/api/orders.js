@@ -1,4 +1,5 @@
 import {digest} from "../_lib/auth.js";
+import {consumeRateLimit} from "../_lib/rate-limit.js";
 import {ensureShippingSchema,getShippingQuote} from "../_lib/shipping.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const clean=v=>String(v??"").trim().replace(/[<>]/g,"").slice(0,240);
