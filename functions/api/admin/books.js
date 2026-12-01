@@ -35,7 +35,7 @@ export async function onRequestPost({request,env}){
 export async function onRequestPatch({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
-  if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   const b=await request.json(),id=clean(b.id,100);
   if(!id)return json({success:false,message:"Identifiant manquant."},400);
   const current=await env.DB.prepare("SELECT * FROM books WHERE id=?").bind(id).first();
