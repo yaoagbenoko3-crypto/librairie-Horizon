@@ -12,7 +12,7 @@ export async function onRequestGet({request,env,params}){
    if(partner)code=partner.referral_code;
   }
   const base=url.origin,canonical=base+"/share/"+encodeURIComponent(id)+(code?"?ref="+encodeURIComponent(code):"");
-  const cover=book.cover_url||base+"/icons/icon.svg";
+  const rawCover=String(book.cover_url||"").trim();const cover=rawCover?(rawCover.startsWith("https://")||rawCover.startsWith("http://")?rawCover:base+(rawCover.startsWith("/")?rawCover:"/"+rawCover)):base+"/icons/icon.svg";
   const desc=String(book.description||("Découvrez "+book.title+" chez Librairie Horizon.")).replace(/\s+/g," ").slice(0,500);
   const text=esc(desc),title=esc(book.title+" | Librairie Horizon"),image=esc(cover),link=esc(canonical);
   const safeTitle=esc(book.title),author=esc(book.author||""),price=Number(book.price||0);
