@@ -2,7 +2,7 @@ const hex = bytes => [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2
 export async function digest(value){return hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)));}
 export async function passwordHash(password,salt){
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
-  return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:310000,hash:"SHA-256"},key,256));
+  return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:100000,hash:"SHA-256"},key,256));
 }
 export function cookieValue(request,name){
   const part=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(name+"="));
