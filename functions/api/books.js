@@ -13,8 +13,9 @@ export async function onRequestGet({ env, request }) {
   const values = [];
 
   if (q) {
-    clauses.push("title LIKE ?");
-    values.push("%" + q.replace(/[\\%_]/g, "\\$&") + "%");
+    clauses.push("(title LIKE ? OR author LIKE ? OR category LIKE ?)");
+    const term="%" + q.replace(/[\\%_]/g, "\\    clauses.push("title LIKE ?");
+    values.push("%" + q.replace(/[\\%_]/g, "\\$&") + "%");") + "%";values.push(term,term,term);
   }
 
   if (availability === "available") {
@@ -38,7 +39,6 @@ export async function onRequestGet({ env, request }) {
         cover_url,
         price,
         price AS price_xof,
-        stock_quantity,
         stock_status,
         is_active,
         CASE
