@@ -1,7 +1,7 @@
-import { digest, passwordHash, cookieValue } from "./auth.js";
+import { digest, passwordHash, cookieValue, isSameOriginMutation } from "./auth.js";
 export { digest, passwordHash };
 export async function requirePartner(request, env) {
-  if (!env?.DB) return null;
+  if (!env?.DB || !isSameOriginMutation(request)) return null;
   const token = cookieValue(request, "lh_partner");
   if (!token) return null;
   const row = await env.DB.prepare(

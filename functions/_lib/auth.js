@@ -6,10 +6,21 @@ export async function passwordHash(password,salt){
 }
 export function cookieValue(request,name){
   const part=(request.headers.get("Cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(name+"="));
-  return part ? decodeURIComponent(part.slice(name.length+1)) : "";
+  if (!part) return "";
+  try { return decodeURIComponent(part.slice(name.length+1)); }
+  catch { return ""; }
+}
+export function isSameOriginMutation(request) {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) return true;
+  const fetchSite = String(request.headers.get("Sec-Fetch-Site") || "").toLowerCase();
+  if (fetchSite === "cross-site") return false;
+  const origin = request.headers.get("Origin");
+  if (!origin) return true; // Non-browser clients may not send Origin; session token remains mandatory.
+  try { return new URL(origin).origin === new URL(request.url).origin; }
+  catch { return false; }
 }
 export async function requireAdmin(request,env){
-  if(!env?.DB) return null;
+  if(!env?.DB || !isSameOriginMutation(request)) return null;
   const token=cookieValue(request,"lh_admin");
   if(!token) return null;
   const tokenHash=await digest(token);

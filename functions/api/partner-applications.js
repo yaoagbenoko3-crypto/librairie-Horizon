@@ -1,4 +1,5 @@
 import { passwordHash, randomHex } from "../_lib/partner-auth.js";
+import {consumeRateLimit} from "../_lib/rate-limit.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const clean=v=>String(v||"").trim().replace(/[<>]/g,"").slice(0,160);
 async function ensureTable(db){
@@ -19,6 +20,9 @@ export async function onRequestPost({request,env}){
  if(password!==confirmPassword)return json({success:false,message:"Les deux mots de passe ne correspondent pas."},400);
  try{
   await ensureTable(env.DB);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const ipLimit=await consumeRateLimit(env.DB,"partner-application-ip",ip,5,3600);
+  if(!ipLimit.allowed)return json({success:false,message:"Trop de candidatures depuis cette connexion. Réessayez dans une heure."},429);
   const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_applications WHERE phone=? AND created_at>=datetime('now','-1 day')").bind(phone).first();
   if(Number(recent?.n||0)>=3)return json({success:false,message:"Trop de demandes récentes pour ce numéro."},429);
   const duplicate=await env.DB.prepare("SELECT id FROM partner_applications WHERE email=? AND status='En attente' LIMIT 1").bind(email).first();

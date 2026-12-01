@@ -1,4 +1,5 @@
 import {ensureTchinFields} from "../../../_lib/tchin.js";
+import {consumeRateLimit} from "../../../_lib/rate-limit.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
@@ -7,6 +8,11 @@ export async function onRequestPost({request,env}){
   await ensureTchinFields(env.DB);
   const body=await request.json(),orderId=String(body.orderId||"").trim();
   if(!orderId)return json({success:false,message:"Référence de commande manquante."},400);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const ipLimit=await consumeRateLimit(env.DB,"tchin-create-ip",ip,25,900);
+  if(!ipLimit.allowed)return json({success:false,message:"Trop de demandes de paiement depuis cette connexion. Réessayez dans 15 minutes."},429);
+  const orderLimit=await consumeRateLimit(env.DB,"tchin-create-order",orderId,5,900);
+  if(!orderLimit.allowed)return json({success:false,message:"Trop de tentatives pour cette commande. Contactez la librairie si le problème persiste."},429);
   const order=await env.DB.prepare("SELECT id,total_amount,payment_method,payment_status,order_status,payment_provider,payment_token,payment_mode FROM orders WHERE id=?").bind(orderId).first();
   if(!order)return json({success:false,message:"Commande introuvable."},404);
   if(order.payment_method!=="Tchin")return json({success:false,message:"Cette commande n'utilise pas le paiement Tchin."},409);
