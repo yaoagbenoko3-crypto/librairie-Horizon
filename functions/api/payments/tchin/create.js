@@ -12,6 +12,10 @@ export async function onRequestPost({request,env}){
   if(order.payment_method!=="Tchin")return json({success:false,message:"Cette commande n'utilise pas le paiement Tchin."},409);
   if(order.order_status==="Annulée"||order.payment_status==="Payée")return json({success:false,message:"Cette commande ne peut plus être payée."},409);
   const mode=String(env.TCHIN_ENV||"test").toLowerCase()==="live"?"live":"test";
+  if(order.payment_status==="Annulée"&&order.payment_provider==="Tchin"&&order.payment_token){
+   await env.DB.prepare("UPDATE orders SET payment_provider=NULL,payment_token=NULL,payment_reference=NULL,payment_mode=NULL,payment_status='En attente' WHERE id=? AND payment_status='Annulée' AND order_status!='Annulée'").bind(orderId).run();
+   order.payment_provider=null;order.payment_token=null;order.payment_mode=null;order.payment_status="En attente";
+  }
   if(order.payment_token&&order.payment_provider==="Tchin"){
    if(order.payment_mode!==mode)return json({success:false,message:"Un paiement existe déjà dans un autre mode. Contactez la librairie."},409);
    return json({success:true,token:order.payment_token,payment_url:"https://tchin.tech/pay/"+encodeURIComponent(order.payment_token),mode});
