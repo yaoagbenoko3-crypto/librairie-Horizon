@@ -20,19 +20,28 @@ async function loadShareBooks(){
  }catch(e){box.innerHTML='<p class="muted">Impossible de charger les livres. '+esc(e.message)+'</p>';}
 }
 async function shareBook(id){
- const notice=$('shareNotice'),button=document.querySelector('[data-share-book="'+CSS.escape(String(id))+'"]');
- const book=(await fetch('/api/books',{cache:'no-store'}).then(r=>r.json())).books?.find(x=>String(x.id)===String(id));
- if(!book)return;
- const url=location.origin+'/?ref='+encodeURIComponent(window.partnerReferralCode)+'#catalogue';
- const title=book.title||'Livre de Librairie Horizon';
- const message=title+' — Découvrez ce livre et tout le catalogue de Librairie Horizon. Commandez ici : '+url;
+ const notice=$('shareNotice');
  try{
-  if(book.cover_url&&navigator.share&&navigator.canShare){
-   try{const response=await fetch(book.cover_url,{mode:'cors'});if(response.ok){const blob=await response.blob();const ext=(blob.type.split('/')[1]||'jpg').replace('jpeg','jpg');const file=new File([blob], 'librairie-horizon-'+id+'.'+ext,{type:blob.type||'image/jpeg'});if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title,text:message,url});notice.textContent='Partage lancé avec la couverture et le lien partenaire.';return;}}}catch{}
+  const response=await fetch('/api/books',{cache:'no-store'}),data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.message||'Catalogue indisponible.');
+  const book=data.books.find(x=>String(x.id)===String(id));
+  if(!book)throw new Error('Ce livre est introuvable.');
+  const code=window.partnerReferralCode;
+  if(!code)throw new Error('Votre lien partenaire est indisponible. Reconnectez-vous.');
+  const url=location.origin+'/share/'+encodeURIComponent(book.id)+'?ref='+encodeURIComponent(code);
+  const title=book.title||'Livre de Librairie Horizon';
+  const description=String(book.description||('Découvrez « '+title+' » dans la librairie Horizon.')).replace(/\\s+/g,' ').trim().slice(0,500);
+  const message=title+'\\n'+description+'\\nDécouvrez ce livre et tout notre catalogue : '+url;
+  if(navigator.share){
+   await navigator.share({title,text:message,url});
+   notice.textContent='Partage prêt : la page contient la couverture, le résumé et votre lien partenaire.';
+  }else{
+   await navigator.clipboard.writeText(message);
+   notice.textContent='Description et lien copiés. Collez-les dans votre publication.';
   }
-  if(navigator.share){await navigator.share({title,text:message,url});notice.textContent='Partage lancé. Le lien partenaire est inclus dans le message.';return;}
-  await navigator.clipboard.writeText(message);notice.textContent='Texte et lien copiés. Collez-les dans WhatsApp, Facebook ou votre réseau social.';
- }catch(e){if(e.name!=='AbortError'){try{await navigator.clipboard.writeText(message);notice.textContent='Lien copié. Vous pouvez le coller dans votre publication.';}catch{notice.textContent='Copiez ce lien : '+url;}}}
+ }catch(e){
+  if(e.name!=='AbortError')notice.textContent=e.message||'Le partage n’a pas pu être préparé.';
+ }
 }
 $('shareBooks').addEventListener('click',e=>{const b=e.target.closest('[data-share-book]');if(b)shareBook(b.dataset.shareBook);});
 function showDashboard(d){$('login').classList.add('hidden');$('setup').classList.add('hidden');$('dashboard').classList.remove('hidden');$('partnerName').textContent=d.partner.firstName;$('metrics').innerHTML=[['Ventes attribuées',d.metrics.attributedSales],['Commissions en attente',money(d.metrics.pendingXof)],['Commissions payées',money(d.metrics.commissionsPaidXof)],['Versements enregistrés',money(d.metrics.commissionsPaidXof)]].map(x=>'<div class="metric"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join('');$('referralLink').href=d.referralUrl;$('referralLink').textContent=d.referralUrl;window.partnerReferralCode=d.partner.referralCode;loadShareBooks();$('history').innerHTML=d.history.length?'<table><thead><tr><th>Livre</th><th>Commission</th><th>Statut</th><th>Date</th></tr></thead><tbody>'+d.history.map(x=>'<tr><td>'+String(x.book_title||'Commande').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</td><td>'+money(x.commission_amount)+'</td><td>'+x.status+'</td><td>'+x.created_at+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">Aucune commission enregistrée.</p>'}
