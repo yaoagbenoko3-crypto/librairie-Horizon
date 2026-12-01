@@ -37,7 +37,7 @@ export async function applyTchinPayment(db,data){
 }
 export async function verifyTchinSignature(data,secret,headerSignature=""){
  const timestamp=String(data.timestamp??"");
- if(!timestamp||Math.abs(Date.now()/1000-Number(timestamp))>600)return false;
+ const numericTimestamp=Number(timestamp);if(!timestamp||!Number.isFinite(numericTimestamp)||Math.abs(Date.now()/1000-numericTimestamp)>600)return false;
  const supplied=String(headerSignature||data.signature||"").replace(/^v1=/,"").toLowerCase();
  if(!/^[a-f0-9]{64}$/.test(supplied))return false;
  const message=["timestamp","reference","token","status","amount","net","mode"].map(k=>String(data[k]??"")).join(".");
