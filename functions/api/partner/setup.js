@@ -4,10 +4,9 @@ const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control
 export async function onRequestPost({request,env}) {
   if(!env?.DB) return json({success:false,message:"Service indisponible."},503);
   let body; try { body=await request.json(); } catch { return json({success:false,message:"Données invalides."},400); }
-  const token=String(body.token||"").trim(), password=String(body.password||""), confirmation=String(body.confirmPassword||"");
+  const token=String(body.token||"").trim(), password=String(body.password||"");
   if(token.length<20) return json({success:false,message:"Code d'activation invalide."},400);
-  if(password.length<10||password.length>200) return json({success:false,message:"Choisissez un mot de passe d'au moins 10 caractères."},400);
-  if(password!==confirmation) return json({success:false,message:"Les deux mots de passe ne correspondent pas."},400);
+  if(password.length<14||password.length>200) return json({success:false,message:"Mot de passe trop court (14 caractères minimum)."},400);
   try {
     await ensurePartnerSchema(env.DB);
     const tokenHash=await digest(token);
