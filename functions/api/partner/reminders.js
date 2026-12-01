@@ -4,6 +4,7 @@ async function ensureReminderTables(db){
  await db.prepare("CREATE TABLE IF NOT EXISTS partner_reminder_preferences (partner_id TEXT PRIMARY KEY,email_opt_in INTEGER NOT NULL DEFAULT 0,consented_at TEXT,revoked_at TEXT,last_email_sent_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(partner_id) REFERENCES partners(id))").run();
  await db.prepare("CREATE TABLE IF NOT EXISTS partner_share_events (id TEXT PRIMARY KEY,partner_id TEXT NOT NULL,event_type TEXT NOT NULL DEFAULT 'share_initiated',shared_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,created_at TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(partner_id) REFERENCES partners(id))").run();
  await db.prepare("CREATE INDEX IF NOT EXISTS idx_partner_share_events_day ON partner_share_events(partner_id,shared_at)").run();
+ await db.prepare("CREATE TABLE IF NOT EXISTS partner_reminder_queue (id TEXT PRIMARY KEY,partner_id TEXT NOT NULL,reminder_date TEXT NOT NULL,channel TEXT NOT NULL DEFAULT 'in_app',status TEXT NOT NULL DEFAULT 'waiting_email_setup',message TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(partner_id,reminder_date),FOREIGN KEY(partner_id) REFERENCES partners(id))").run();
 }
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
@@ -11,8 +12,9 @@ export async function onRequestGet({request,env}){
   const partner=await requirePartner(request,env);if(!partner)return json({success:false,message:"Authentification partenaire requise."},401);
   await ensureReminderTables(env.DB);
   const row=await env.DB.prepare("SELECT email_opt_in,consented_at,revoked_at,last_email_sent_at FROM partner_reminder_preferences WHERE partner_id=?").bind(partner.id).first();
-  const activity=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_share_events WHERE partner_id=? AND date(shared_at)=date('now','+1 hour')").bind(partner.id).first();
-  return json({success:true,enabled:Number(row?.email_opt_in||0)===1,consentedAt:row?.consented_at||null,revokedAt:row?.revoked_at||null,email:partner.email||null,hasSharedToday:Number(activity?.n||0)>0});
+  const activity=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_share_events WHERE partner_id=? AND date(datetime(shared_at,'+1 hour'))=date('now','+1 hour')").bind(partner.id).first();
+  const queued=await env.DB.prepare("SELECT message,status FROM partner_reminder_queue WHERE partner_id=? AND reminder_date=date('now','+1 hour') LIMIT 1").bind(partner.id).first();
+  return json({success:true,enabled:Number(row?.email_opt_in||0)===1,consentedAt:row?.consented_at||null,revokedAt:row?.revoked_at||null,email:partner.email||null,hasSharedToday:Number(activity?.n||0)>0,motivation:queued?.message||null,reminderStatus:queued?.status||null});
  }catch{return json({success:false,message:"Impossible de charger vos préférences."},500);}
 }
 export async function onRequestPost({request,env}){
