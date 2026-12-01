@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -29,7 +31,7 @@ jobs:
             node --input-type=module --check < "$file"
           done < <(find functions -type f -name '*.js' -print0)
       - name: Check patch whitespace
-        run: git diff --check
+        run: git diff --check origin/main...HEAD
       - name: Ensure partner dashboard does not select customer identity
         run: |
           if grep -Eq 'o\.customer_name|o\.customer_phone|o\.customer_email' functions/api/partner/dashboard.js; then
