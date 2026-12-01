@@ -14,7 +14,7 @@ export async function onRequestGet({request,env}){
 export async function onRequestDelete({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
-  if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   await ensurePartnerSchema(env.DB);
   const body=await request.json(),id=String(body.id||"").trim();
   if(!id)return json({success:false,message:"Partenaire non identifié."},400);
