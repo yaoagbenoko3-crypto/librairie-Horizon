@@ -42,3 +42,4 @@ jobs:
         run: |
           grep -q 'isSameOriginMutation(request)' functions/_lib/auth.js
           grep -q 'isSameOriginMutation(request)' functions/_lib/partner-auth.js
+          grep -q 'consumeRateLimit' functions/_lib/rate-limit.js
