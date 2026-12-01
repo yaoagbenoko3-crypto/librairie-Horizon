@@ -4,7 +4,7 @@ const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-sto
 const statusToDb={available:"En stock",order:"En commande",out:"Épuisé"};
 const statusToUi={"En stock":"available","En commande":"order","Épuisé":"out"};
 const clean=(v,n)=>String(v??"").trim().slice(0,n);
-function validPrice(v){const n=Number(v);return Number.isFinite(n)&&n>=0&&n<=100000000&&Math.round(n*100)===n*100?n:null;}
+function validPrice(v){const n=Number(v);return Number.isFinite(n)&&n>0&&n<=100000000&&Math.round(n)===n?n:null;}
 function validCover(v){
  if(v==null||v==="")return "";
  if(typeof v!=="string")return null;
