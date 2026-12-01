@@ -26,7 +26,7 @@ export async function applyTchinPayment(db,data){
    return {ok:true,test:true,status:200,message:"Paiement de test vérifié. Aucun encaissement réel ni commission n'a été enregistré ; le stock a été restitué."};
   }
   const result=await db.batch([
-   db.prepare("UPDATE orders SET payment_status='Payée',payment_reference=?,paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée' AND order_status!='Annulée' AND total_amount=?").bind(token,order.id,Number(order.total_amount)),
+   db.prepare("UPDATE orders SET payment_status='Payée',payment_reference=?,paid_at=CURRENT_TIMESTAMP,order_status=CASE WHEN order_status='Nouvelle' THEN 'Confirmée' ELSE order_status END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée' AND order_status!='Annulée' AND total_amount=?").bind(token,order.id,Number(order.total_amount)),
    db.prepare("INSERT INTO commissions(id,partner_id,order_id,order_amount,commission_rate,commission_amount,status) SELECT ?,p.id,o.id,o.total_amount,p.commission_rate,ROUND(o.total_amount*p.commission_rate/100),'En attente' FROM orders o JOIN partners p ON p.id=o.partner_id WHERE o.id=? AND o.payment_status='Payée' AND p.status='Approuvé' AND NOT EXISTS(SELECT 1 FROM commissions c WHERE c.order_id=o.id)").bind(crypto.randomUUID(),order.id)
   ]);
   if(!result[0]?.meta?.changes)return {ok:false,status:409,message:"La commande n'a pas pu être confirmée."};
