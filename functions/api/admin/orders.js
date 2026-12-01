@@ -76,7 +76,6 @@ export async function onRequestPatch({request,env}){
   const allowed=["Nouvelle","Confirmée","En préparation","Prête au retrait","À retirer","Expédiée","En livraison","Livrée","Annulée"];
   if(!allowed.includes(status))return json({success:false,message:"Statut de commande invalide."},400);
   if(status==="Annulée"){
-   if(order.payment_status==="Payée")return json({success:false,message:"Cette commande est déjà payée. Traitez d'abord le remboursement éventuel avant son annulation."},409);
    if(order.order_status==="Annulée")return json({success:true,message:"Cette commande est déjà annulée."});
    const reservations=await env.DB.prepare("SELECT book_id,quantity FROM order_stock_reservations WHERE order_id=? AND released_at IS NULL").bind(id).all();
    const statements=[env.DB.prepare("UPDATE orders SET order_status='Annulée',updated_at=CURRENT_TIMESTAMP WHERE id=? AND order_status!='Annulée'").bind(id)];
@@ -86,8 +85,8 @@ export async function onRequestPatch({request,env}){
    }
    statements.push(env.DB.prepare("UPDATE commissions SET status='Annulée',paid_at=NULL WHERE order_id=? AND status IN ('En attente','Validée')").bind(id));
    await env.DB.batch(statements);
-   await writeAudit(env.DB,admin,"Annulation","Commande",id,"Stock restitué et commissions en attente annulées");
-   return json({success:true,message:"Commande annulée. Le stock réservé a été restitué et les commissions non payées annulées."});
+   await writeAudit(env.DB,admin,"Annulation","Commande",id,order.payment_status==="Payée"?"Commande annulée après paiement confirmé; statut de paiement conservé pour contrôle du remboursement; stock restitué et commissions non payées annulées":"Commande annulée; stock restitué et commissions non payées annulées");
+   return json({success:true,message:order.payment_status==="Payée"?"Commande annulée et exclue des ventes nettes. Le paiement reste enregistré : effectuez ou vérifiez le remboursement séparément.":"Commande annulée. Elle est exclue des ventes et le stock réservé a été restitué."});
   }
   const r=await env.DB.prepare("UPDATE orders SET order_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND order_status!='Annulée'").bind(status,id).run();
   if(!r.meta?.changes)return json({success:false,message:"Cette commande est annulée ou ne peut plus être modifiée."},409);
