@@ -36,7 +36,7 @@ export async function onRequestPost({request,env}){
   const customerId=crypto.randomUUID(),orderId=crypto.randomUUID();
   const statements=[
    env.DB.prepare("INSERT INTO customers(id,full_name,phone,email,country,city) VALUES(?,?,?,?,?,?)").bind(customerId,name,phone,email||null,country,city),
-   env.DB.prepare("INSERT INTO orders(id,customer_id,partner_id,customer_name,customer_phone,delivery_address,country,total_amount,payment_method,payment_status,order_status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(orderId,customerId,partnerId,name,phone,address,country,total,"À confirmer","En attente","Nouvelle"),
+   env.DB.prepare("INSERT INTO orders(id,customer_id,partner_id,customer_name,customer_phone,delivery_address,country,total_amount,payment_method,payment_status,order_status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(orderId,customerId,partnerId,name,phone,address,country,total,String(body.paymentMethod||"").startsWith("Mobile Money")?"Mobile Money (à confirmer)":"À confirmer","En attente","Nouvelle"),
    ...items.map(item=>env.DB.prepare("INSERT INTO order_items(id,order_id,book_id,book_title,quantity,unit_price,subtotal) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),orderId,item.id,item.title,item.quantity,item.price,item.subtotal)),
    ...reserved.map(item=>env.DB.prepare("INSERT INTO order_stock_reservations(order_id,book_id,quantity) VALUES(?,?,?)").bind(orderId,item.id,item.quantity))
   ];
