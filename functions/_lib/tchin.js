@@ -1,0 +1,49 @@
+export async function ensureTchinFields(db){
+ const info=await db.prepare("PRAGMA table_info(orders)").all(),cols=new Set((info.results||[]).map(x=>x.name));
+ if(!cols.has("payment_provider"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_provider TEXT").run();
+ if(!cols.has("payment_token"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_token TEXT").run();
+ if(!cols.has("payment_mode"))await db.prepare("ALTER TABLE orders ADD COLUMN payment_mode TEXT").run();
+}
+export async function applyTchinPayment(db,data){
+ const token=String(data.reference||data.token||"").trim();
+ if(!token)return {ok:false,status:400,message:"Référence de paiement absente."};
+ const order=await db.prepare("SELECT id,partner_id,total_amount,payment_status,order_status,payment_token,payment_mode FROM orders WHERE payment_token=? AND payment_provider='Tchin'").bind(token).first();
+ if(!order)return {ok:false,status:404,message:"Commande associée introuvable."};
+ if(order.payment_status==="Payée")return {ok:true,already:true,status:200,message:"Paiement déjà enregistré."};
+ if(order.order_status==="Annulée")return {ok:false,status:409,message:"Commande annulée."};
+ const mode=String(data.mode||"");
+ if(!["test","live"].includes(mode)||mode!==String(order.payment_mode||""))return {ok:false,status:409,message:"Mode de paiement incohérent."};
+ if(String(data.currency||"XOF")!=="XOF")return {ok:false,status:409,message:"Devise de paiement incorrecte."};
+ const net=Number(data.net??data.amount);
+ if(!Number.isFinite(net)||Math.round(net)!==Number(order.total_amount))return {ok:false,status:409,message:"Montant reçu différent du montant de la commande."};
+ const status=String(data.status||"");
+ if(status==="completed"){
+  if(mode==="test"){
+   await db.prepare("UPDATE orders SET payment_status='Test réussie',payment_reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée'").bind(token,order.id).run();
+   return {ok:true,test:true,status:200,message:"Paiement de test vérifié. Aucun encaissement réel ni commission n'a été enregistré."};
+  }
+  const result=await db.batch([
+   db.prepare("UPDATE orders SET payment_status='Payée',payment_reference=?,paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status!='Payée' AND order_status!='Annulée' AND total_amount=?").bind(token,order.id,Number(order.total_amount)),
+   db.prepare("INSERT INTO commissions(id,partner_id,order_id,order_amount,commission_rate,commission_amount,status) SELECT ?,p.id,o.id,o.total_amount,p.commission_rate,ROUND(o.total_amount*p.commission_rate/100),'En attente' FROM orders o JOIN partners p ON p.id=o.partner_id WHERE o.id=? AND o.payment_status='Payée' AND p.status='Approuvé' AND NOT EXISTS(SELECT 1 FROM commissions c WHERE c.order_id=o.id)").bind(crypto.randomUUID(),order.id)
+  ]);
+  if(!result[0]?.meta?.changes)return {ok:false,status:409,message:"La commande n'a pas pu être confirmée."};
+  return {ok:true,paid:true,status:200,message:"Paiement confirmé par Tchin."};
+ }
+ if(status==="failed"||status==="cancelled"){
+  await db.prepare("UPDATE orders SET payment_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status NOT IN ('Payée','Test réussie')").bind(status==="failed"?"Échouée":"Annulée",order.id).run();
+  return {ok:true,status:200,message:status==="failed"?"Paiement refusé. Vous pouvez réessayer.":"Paiement annulé."};
+ }
+ return {ok:true,pending:true,status:200,message:"Paiement toujours en attente de confirmation."};
+}
+export async function verifyTchinSignature(data,secret,headerSignature=""){
+ const timestamp=String(data.timestamp??"");
+ if(!timestamp||Math.abs(Date.now()/1000-Number(timestamp))>600)return false;
+ const supplied=String(headerSignature||data.signature||"").replace(/^v1=/,"").toLowerCase();
+ if(!/^[a-f0-9]{64}$/.test(supplied))return false;
+ const message=["timestamp","reference","token","status","amount","net","mode"].map(k=>String(data[k]??"")).join(".");
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const bytes=new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)));
+ const expected=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
+ let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^supplied.charCodeAt(i);
+ return diff===0;
+}
