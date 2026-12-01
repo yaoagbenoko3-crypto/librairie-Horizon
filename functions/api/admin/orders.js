@@ -42,6 +42,9 @@ export async function onRequestPatch({request,env}){
   if(!allowed.includes(status))return json({success:false,message:"Statut de commande invalide."},400);
   const r=await env.DB.prepare("UPDATE orders SET order_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,id).run();
   if(!r.meta?.changes)return json({success:false,message:"Commande introuvable."},404);
-  return json({success:true,message:"Statut de commande mis à jour. Le paiement reste à confirmer."});
+  if(status==="Annulée"){
+   await env.DB.prepare("UPDATE commissions SET status='Annulée',paid_at=NULL WHERE order_id=? AND status IN ('En attente','Validée')").bind(id).run();
+  }
+  return json({success:true,message:status==="Annulée"?"Commande annulée. Les commissions non payées associées ont également été annulées.":"Statut de commande mis à jour. Le paiement reste à confirmer."});
  }catch{return json({success:false,message:"Modification impossible."},500);}
 }
