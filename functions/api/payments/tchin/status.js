@@ -1,4 +1,4 @@
-import {ensureTchinFields,applyTchinPayment} from "../../../../_lib/tchin.js";
+import {ensureTchinFields,applyTchinPayment} from "../../../_lib/tchin.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
