@@ -1,5 +1,6 @@
 import {requireAdmin} from "../../_lib/auth.js";
 import {writeAudit} from "../../_lib/audit.js";
+import {ensureShippingSchema} from "../../_lib/shipping.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 async function ensureFields(db){
  const info=await db.prepare("PRAGMA table_info(orders)").all(),cols=new Set((info.results||[]).map(x=>x.name));
@@ -15,7 +16,8 @@ export async function onRequestGet({request,env}){
  try{
   const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   await ensureFields(env.DB);
-  const rows=await env.DB.prepare("SELECT o.id,o.customer_name,o.customer_phone,o.country,o.delivery_address,o.total_amount,o.payment_method,o.payment_status,o.payment_reference,o.payment_provider,o.payment_mode,o.order_status,o.created_at,GROUP_CONCAT(i.book_title || ' × ' || i.quantity, ', ') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id ORDER BY o.created_at DESC LIMIT 150").all();
+  await ensureShippingSchema(env.DB);
+  const rows=await env.DB.prepare("SELECT o.id,o.customer_name,o.customer_phone,o.country,o.delivery_address,o.delivery_method,o.delivery_city,o.delivery_neighborhood,o.delivery_latitude,o.delivery_longitude,o.shipping_fee,o.subtotal_amount,o.tracking_number,o.shipping_carrier,o.delivery_notes,o.total_amount,o.payment_method,o.payment_status,o.payment_reference,o.payment_provider,o.payment_mode,o.order_status,o.created_at,GROUP_CONCAT(i.book_title || ' × ' || i.quantity, ', ') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id ORDER BY o.created_at DESC LIMIT 150").all();
   return json({success:true,orders:rows.results||[]});
  }catch{return json({success:false,message:"Lecture des commandes impossible."},500);}
 }
@@ -28,6 +30,12 @@ export async function onRequestPatch({request,env}){
   if(!id)return json({success:false,message:"Commande invalide."},400);
   const order=await env.DB.prepare("SELECT id,partner_id,total_amount,payment_status,order_status FROM orders WHERE id=?").bind(id).first();
   if(!order)return json({success:false,message:"Commande introuvable."},404);
+  if(b.trackingNumber!==undefined||b.shippingCarrier!==undefined){
+   const tracking=String(b.trackingNumber||"").trim().slice(0,120),carrier=String(b.shippingCarrier||"").trim().slice(0,100);
+   await env.DB.prepare("UPDATE orders SET tracking_number=?,shipping_carrier=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(tracking||null,carrier||null,id).run();
+   await writeAudit(env.DB,admin,"Mise à jour du suivi colis","Commande",id,(carrier+" "+tracking).trim());
+   return json({success:true,message:"Informations de suivi enregistrées."});
+  }
   if(b.paymentStatus==="Payée"){
    const reference=String(b.paymentReference||"").trim().slice(0,120);
    if(reference.length<4)return json({success:false,message:"Saisissez une référence de transaction vérifiée."},400);
@@ -43,7 +51,7 @@ export async function onRequestPatch({request,env}){
    await writeAudit(env.DB,admin,"Confirmation du paiement","Commande",id,"Référence : "+reference);
    return json({success:true,message:"Paiement enregistré. La commission éligible a été créée une seule fois."});
   }
-  const allowed=["Nouvelle","Confirmée","En préparation","Expédiée","Livrée","Annulée"];
+  const allowed=["Nouvelle","Confirmée","En préparation","Prête au retrait","À retirer","Expédiée","En livraison","Livrée","Annulée"];
   if(!allowed.includes(status))return json({success:false,message:"Statut de commande invalide."},400);
   if(status==="Annulée"){
    if(order.payment_status==="Payée")return json({success:false,message:"Cette commande est déjà payée. Traitez d'abord le remboursement éventuel avant son annulation."},409);
