@@ -6,7 +6,7 @@ const defaults={storeName:"Librairie Horizon",whatsappPhone:"+22899194421",conta
 function clean(v,n){return String(v??"").trim().slice(0,n);}
 export async function onRequestGet({env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
- try{const row=await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key=?").bind(KEY).first();let saved={};try{saved=JSON.parse(row?.setting_value||"{}")}catch{}return json({success:true,settings:{...defaults,...saved}});}catch{return json({success:false,message:"Lecture des paramètres impossible."},500);}
+ try{const row=await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key=?").bind(KEY).first();let saved={};try{saved=JSON.parse(row?.setting_value||"{}")}catch{}return json({success:true,settings:{...defaults,...saved},payments:{tchinEnabled:!!(env.TCHIN_PUBLIC_KEY&&env.TCHIN_PRIVATE_KEY),tchinMode:String(env.TCHIN_ENV||"test").toLowerCase()==="live"?"live":"test"}});}catch{return json({success:false,message:"Lecture des paramètres impossible."},500);}
 }
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
