@@ -13,7 +13,7 @@ export async function onRequestGet({request,env}){
   const response=await fetch("https://tchin.tech/api/v1/payments/"+encodeURIComponent(order.payment_token)+"/status",{headers:{"TCHIN-PUBLIC-KEY":env.TCHIN_PUBLIC_KEY,"TCHIN-PRIVATE-KEY":env.TCHIN_PRIVATE_KEY,"Accept":"application/json"},signal:AbortSignal.timeout(10000)});
   const data=await response.json(),p=data?.data||data;
   if(response.ok&&data?.success!==false&&p?.status){
-   await applyTchinPayment(env.DB,{reference:order.payment_token,token:p.token,status:p.status,amount:p.amount,net:p.net,mode:p.mode||order.payment_mode,currency:p.currency||"XOF"});
+   await applyTchinPayment(env.DB,{reference:order.payment_token,token:p.token,status:p.status,amount:p.amount,net:p.net,mode:p.mode||p.env||order.payment_mode,currency:p.currency||"XOF"});
   }
   const fresh=await env.DB.prepare("SELECT payment_status,order_status FROM orders WHERE id=?").bind(id).first();
   return json({success:true,paymentStatus:fresh?.payment_status||order.payment_status,orderStatus:fresh?.order_status||order.order_status,message:fresh?.payment_status==="Payée"?"Paiement confirmé.":fresh?.payment_status==="Test réussie"?"Paiement de test confirmé.":fresh?.payment_status==="Échouée"?"Le paiement a échoué. Vous pouvez réessayer.":"Paiement en attente de confirmation."});
