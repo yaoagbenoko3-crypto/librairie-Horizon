@@ -6,7 +6,7 @@ export async function onRequestGet({request,env}){
   await ensureTchinFields(env.DB);
   const id=new URL(request.url).searchParams.get("orderId")||"";
   if(!id)return json({success:false,message:"Référence de commande manquante."},400);
-  const order=await env.DB.prepare("SELECT id,payment_status,order_status,payment_token,payment_mode FROM orders WHERE id=?").bind(id).first();
+  const order=await env.DB.prepare("SELECT id,payment_status,order_status,payment_provider,payment_token,payment_mode FROM orders WHERE id=?").bind(id).first();
   if(!order)return json({success:false,message:"Commande introuvable."},404);
   if(order.payment_provider!=="Tchin"||!order.payment_token)return json({success:true,paymentStatus:order.payment_status,orderStatus:order.order_status,message:"Aucun paiement Tchin n'est associé à cette commande."});
   if(!env.TCHIN_PUBLIC_KEY||!env.TCHIN_PRIVATE_KEY)return json({success:true,paymentStatus:order.payment_status,orderStatus:order.order_status,message:"Vérification du paiement momentanément indisponible."});
