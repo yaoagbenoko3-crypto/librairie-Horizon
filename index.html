@@ -11,7 +11,19 @@
 <meta name="apple-mobile-web-app-title" content="Librairie Horizon">
 <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
 <link rel="apple-touch-icon" href="/icons/icon.svg">
-<meta name="description" content="Découvrez le catalogue de Librairie Horizon et contactez-nous pour commander vos livres au Togo.">
+<meta name="description" content="Découvrez les livres de Librairie Horizon : développement personnel, finances, culture et apprentissage. Commandez au Togo.">
+<link rel="canonical" href="https://librairie-horizon.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_TG">
+<meta property="og:site_name" content="Librairie Horizon">
+<meta property="og:title" content="Librairie Horizon — Ouvrez un livre, élargissez vos horizons">
+<meta property="og:description" content="Découvrez des livres de développement personnel, de culture, de finances et bien plus. Commandez auprès de Librairie Horizon au Togo.">
+<meta property="og:url" content="https://librairie-horizon.pages.dev/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Librairie Horizon">
+<meta name="twitter:description" content="Ouvrez un livre, élargissez vos horizons.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BookStore","name":"Librairie Horizon","url":"https://librairie-horizon.pages.dev/","telephone":"+22899194421","currenciesAccepted":"XOF","areaServed":{"@type":"Country","name":"Togo"},"description":"Librairie proposant des ouvrages pour apprendre, entreprendre et développer ses connaissances."}</script>
+
 <title>Librairie Horizon | Lire, apprendre, grandir</title>
 <style>
 :root{--navy:#0d1b3e;--navy2:#172b59;--gold:#d9b45b;--gold-light:#f5e8c5;--ink:#1d2940;--muted:#65718a;--paper:#f7f8fb;--white:#fff;--green:#176b45;--green-bg:#e7f5ed;--red:#a52a32;--red-bg:#fcebed;--line:#e7eaf1;--shadow:0 12px 34px rgba(13,27,62,.08)}
@@ -106,7 +118,7 @@ function renderCart(){
  el('cartTotal').textContent=money(cart.reduce((n,x)=>n+x.price*x.quantity,0));
  el('checkoutForm').hidden=!cart.length;
 }
-function addToCart(id){const book=books.find(x=>String(x.id)===String(id));if(!book)return;const price=Number(book.price_xof??book.price??0);if(!Number.isFinite(price)||price<=0){alert('Le prix de ce livre doit être confirmé par la librairie avant de pouvoir commander.');return;}if(book.availability==='out'||(book.availability==='available'&&Number(book.stock_quantity)<=0)){alert('Ce livre est actuellement épuisé.');return;}const existing=cart.find(x=>String(x.id)===String(id));if(existing){if(existing.quantity>=30){alert('La quantité maximale est de 30.');return;}existing.quantity++;}else cart.push({id:String(book.id),title:book.title,price,quantity:1});saveCart();}
+function addToCart(id){const book=books.find(x=>String(x.id)===String(id));if(!book)return;const price=Number(book.price_xof??book.price??0);if(!Number.isFinite(price)||price<=0){alert('Le prix de ce livre doit être confirmé par la librairie avant de pouvoir commander.');return;}if(book.availability==='out'){alert('Ce livre est actuellement épuisé.');return;}const existing=cart.find(x=>String(x.id)===String(id));if(existing){if(existing.quantity>=30){alert('La quantité maximale est de 30.');return;}existing.quantity++;}else cart.push({id:String(book.id),title:book.title,price,quantity:1});saveCart();}
 function render(){
  const query=el('search').value.trim().toLocaleLowerCase('fr'),filter=el('filter').value,category=el('categoryFilter').value,sort=el('sort').value;
  let list=books.filter(book=>(book.title+' '+(book.author||'')).toLocaleLowerCase('fr').includes(query));
