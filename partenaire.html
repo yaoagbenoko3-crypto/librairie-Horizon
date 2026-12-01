@@ -16,7 +16,7 @@ async function loadReminderPreferences(){
   const d=await api('partner/reminders');
   $('reminderConsent').checked=!!d.enabled;
   $('reminderNotice').textContent=d.enabled?'Votre accord est enregistré. Les e-mails seront activés lorsque l’expéditeur sera configuré.':'Vous ne recevez pas ces e-mails pour le moment.';
-  $('shareMotivation').textContent=d.hasSharedToday?'Bravo ! Vous avez déjà lancé un partage aujourd’hui. Continuez ainsi, chaque action compte.':'Votre défi du jour : choisissez un livre et partagez-le avec votre lien partenaire. Un petit effort régulier peut faire la différence !';
+  $('shareMotivation').textContent=d.hasSharedToday?'Bravo ! Vous avez déjà lancé un partage aujourd’hui. Continuez ainsi, chaque action compte.':(d.motivation||'Votre défi du jour : choisissez un livre et partagez-le avec votre lien partenaire. Un petit effort régulier peut faire la différence !');
  }catch(e){$('reminderNotice').textContent=e.message;}
 }
 $('saveReminderConsent').onclick=async()=>{
