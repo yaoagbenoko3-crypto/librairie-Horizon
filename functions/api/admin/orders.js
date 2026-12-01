@@ -32,7 +32,7 @@ export async function onRequestPatch({request,env}){
    if(order.partner_id){
     const partner=await env.DB.prepare("SELECT commission_rate FROM partners WHERE id=? AND status='Approuvé'").bind(order.partner_id).first();
     if(partner){
-     const rate=Number(partner.commission_rate||10),amount=Math.round(Number(order.total_amount)*rate)/100;
+     const rate=Number(partner.commission_rate||10),amount=Math.round(Number(order.total_amount)*rate/100);
      await env.DB.prepare("INSERT OR IGNORE INTO commissions(id,partner_id,order_id,order_amount,commission_rate,commission_amount,status) VALUES(?,?,?,?,?,?, 'En attente')").bind(crypto.randomUUID(),order.partner_id,id,Number(order.total_amount),rate,amount).run();
     }
    }
