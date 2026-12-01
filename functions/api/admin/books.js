@@ -17,7 +17,7 @@ export async function onRequestGet({request,env}){
  try{
   const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   const rows=await env.DB.prepare("SELECT id,title,author,category,description,cover_url,price,is_active,stock_quantity,stock_status FROM books ORDER BY title COLLATE NOCASE").all();
-  return json({success:true,books:(rows.results||[]).map(b=>({...b,price_xof:b.price,availability:statusToUi[b.stock_status]||"out",active:b.is_active}))});
+  return json({success:true,books:(rows.results||[]).map(b=>({...b,price_xof:b.price,availability:Number(b.stock_quantity)<=0&&b.stock_status!=="En commande"?"out":(statusToUi[b.stock_status]||"out"),active:b.is_active}))});
  }catch{return json({success:false,message:"Lecture impossible."},500);}
 }
 export async function onRequestPost({request,env}){
