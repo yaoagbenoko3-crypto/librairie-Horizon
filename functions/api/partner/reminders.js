@@ -15,7 +15,7 @@ export async function onRequestGet({request,env}){
   const activity=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_share_events WHERE partner_id=? AND date(datetime(shared_at,'+1 hour'))=date('now','+1 hour')").bind(partner.id).first();
   const queued=await env.DB.prepare("SELECT message,status FROM partner_reminder_queue WHERE partner_id=? AND reminder_date=date('now','+1 hour') LIMIT 1").bind(partner.id).first();
   return json({success:true,enabled:Number(row?.email_opt_in||0)===1,consentedAt:row?.consented_at||null,revokedAt:row?.revoked_at||null,email:partner.email||null,hasSharedToday:Number(activity?.n||0)>0,motivation:queued?.message||null,reminderStatus:queued?.status||null});
- }catch{return json({success:false,message:"Impossible de charger vos préférences."},500);}
+ }catch(error){console.error("partner-reminders GET failed",error);return json({success:false,message:"Impossible de charger vos préférences. Réessayez après reconnexion."},500);}
 }
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
@@ -31,5 +31,5 @@ export async function onRequestPost({request,env}){
   }
   await env.DB.prepare("INSERT INTO partner_reminder_preferences(partner_id,email_opt_in,revoked_at,updated_at) VALUES(?,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(partner_id) DO UPDATE SET email_opt_in=0,revoked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(partner.id).run();
   return json({success:true,enabled:false,message:"Les e-mails de motivation sont désactivés pour votre compte."});
- }catch{return json({success:false,message:"Impossible d’enregistrer votre choix. Réessayez."},500);}
+ }catch(error){console.error("partner-reminders POST failed",error);return json({success:false,message:"Erreur technique pendant l’enregistrement. Vos informations n’ont pas été modifiées. Réessayez après reconnexion."},500);}
 }
