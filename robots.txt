@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /partenaire.html
+Disallow: /setup-admin.html
+Sitemap: https://librairie-horizon.pages.dev/sitemap.xml
