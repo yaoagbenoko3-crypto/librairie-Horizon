@@ -1,11 +1,12 @@
 import {digest} from "../_lib/auth.js";
+import {ensureShippingSchema,getShippingQuote} from "../_lib/shipping.js";
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const clean=v=>String(v??"").trim().replace(/[<>]/g,"").slice(0,240);
 async function ensureReservationTable(db){await db.prepare("CREATE TABLE IF NOT EXISTS order_stock_reservations(order_id TEXT NOT NULL,book_id TEXT NOT NULL,quantity INTEGER NOT NULL,released_at TEXT,PRIMARY KEY(order_id,book_id))").run();}
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Service temporairement indisponible."},503);
  let body;try{body=await request.json();}catch{return json({success:false,message:"Données invalides."},400);}
- const name=clean(body.customerName),phone=clean(body.phone),country=clean(body.country),city=clean(body.city),email=clean(body.email),address=clean(body.deliveryAddress||body.address||city+", "+country);
+ const name=clean(body.customerName),phone=clean(body.phone),country=clean(body.country),city=clean(body.city),neighborhood=clean(body.neighborhood),email=clean(body.email),method=body.deliveryMethod==="pickup"?"pickup":"home",latitude=Number.isFinite(Number(body.latitude))?Number(body.latitude):null,longitude=Number.isFinite(Number(body.longitude))?Number(body.longitude):null,address=clean(body.deliveryAddress||body.address||city+", "+country);
  const requested=Array.isArray(body.items)?body.items:[{bookId:body.bookId,quantity:body.quantity||1,bookTitle:body.bookTitle}];
  if(!name||!phone||!country||!city||!requested.length||requested.length>30)return json({success:false,message:"Complétez vos coordonnées et choisissez au moins un livre."},400);
  const quantities=new Map();
@@ -15,6 +16,10 @@ export async function onRequestPost({request,env}){
  const ip=request.headers.get("CF-Connecting-IP")||"unknown",rateKey=await digest(ip+"|"+phone);
  try{
   await ensureReservationTable(env.DB);
+  await ensureShippingSchema(env.DB);
+  const shipping=await getShippingQuote(env.DB,{country,city,neighborhood,method});
+  if(!shipping.success)return json({success:false,message:shipping.message||"Tarif de livraison indisponible."},409);
+  if(method==="home"&&!address)return json({success:false,message:"Une adresse de livraison est obligatoire."},400);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS order_rate_limits(rate_key TEXT PRIMARY KEY,attempt_count INTEGER NOT NULL,window_start INTEGER NOT NULL)").run();
   await env.DB.prepare("INSERT INTO order_rate_limits(rate_key,attempt_count,window_start) VALUES(?,1,unixepoch()) ON CONFLICT(rate_key) DO UPDATE SET attempt_count=CASE WHEN window_start<unixepoch()-3600 THEN 1 ELSE attempt_count+1 END,window_start=CASE WHEN window_start<unixepoch()-3600 THEN unixepoch() ELSE window_start END").bind(rateKey).run();
   const rate=await env.DB.prepare("SELECT attempt_count FROM order_rate_limits WHERE rate_key=?").bind(rateKey).first();
@@ -30,7 +35,7 @@ export async function onRequestPost({request,env}){
    if(!onOrder&&Number(book.stock_quantity)<quantity)return json({success:false,message:"Stock insuffisant pour « "+book.title+" ». Quantité disponible : "+Number(book.stock_quantity)+"."},409);
    items.push({id,title:book.title,quantity,price,subtotal:price*quantity,reserve:!onOrder});
   }
-  const total=items.reduce((sum,item)=>sum+item.subtotal,0);
+  const subtotal=items.reduce((sum,item)=>sum+item.subtotal,0),shippingFee=Number(shipping.fee||0),total=subtotal+shippingFee;
   if(!Number.isSafeInteger(Math.round(total))||total<=0)return json({success:false,message:"Le montant de la commande est invalide."},409);
   if(body.paymentMethod==="Tchin"&&(total<100||total>100000000))return json({success:false,message:"Le paiement Mobile Money accepte les commandes de 100 à 100 000 000 FCFA."},409);
   for(const item of items.filter(x=>x.reserve)){
@@ -43,12 +48,12 @@ export async function onRequestPost({request,env}){
   const customerId=crypto.randomUUID(),orderId=crypto.randomUUID();
   const statements=[
    env.DB.prepare("INSERT INTO customers(id,full_name,phone,email,country,city) VALUES(?,?,?,?,?,?)").bind(customerId,name,phone,email||null,country,city),
-   env.DB.prepare("INSERT INTO orders(id,customer_id,partner_id,customer_name,customer_phone,delivery_address,country,total_amount,payment_method,payment_status,order_status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(orderId,customerId,partnerId,name,phone,address,country,total,String(body.paymentMethod||"")==="Tchin"?"Tchin":(String(body.paymentMethod||"").startsWith("Mobile Money")?"Mobile Money (à confirmer)":"À confirmer"),"En attente","Nouvelle"),
+   env.DB.prepare("INSERT INTO orders(id,customer_id,partner_id,customer_name,customer_phone,delivery_address,country,total_amount,payment_method,payment_status,order_status,delivery_method,delivery_city,delivery_neighborhood,delivery_latitude,delivery_longitude,shipping_fee,subtotal_amount,shipping_rate_id,delivery_notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(orderId,customerId,partnerId,name,phone,address,country,total,String(body.paymentMethod||"")==="Tchin"?"Tchin":(String(body.paymentMethod||"").startsWith("Mobile Money")?"Mobile Money (à confirmer)":"À confirmer"),"En attente","Nouvelle",method,city,neighborhood||null,latitude,longitude,shippingFee,subtotal,shipping.rateId,clean(body.deliveryNotes)),
    ...items.map(item=>env.DB.prepare("INSERT INTO order_items(id,order_id,book_id,book_title,quantity,unit_price,subtotal) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),orderId,item.id,item.title,item.quantity,item.price,item.subtotal)),
    ...reserved.map(item=>env.DB.prepare("INSERT INTO order_stock_reservations(order_id,book_id,quantity) VALUES(?,?,?)").bind(orderId,item.id,item.quantity))
   ];
   await env.DB.batch(statements);
-  return json({success:true,orderId,totalAmount:total,currency:"XOF",message:"Votre commande a été enregistrée. La librairie vous contactera pour confirmer la livraison et les modalités de paiement."},201);
+  return json({success:true,orderId,subtotalAmount:subtotal,shippingFee,totalAmount:total,currency:"XOF",deliveryMethod:method,message:"Votre commande a été enregistrée. La librairie vous contactera pour confirmer la préparation et les modalités de remise."},201);
  }catch(error){
   for(const item of reserved){try{await env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity+?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.quantity,item.id).run();}catch{}}
   if(String(error?.message||"").startsWith("STOCK_CHANGED:"))return json({success:false,message:"Le stock vient de changer pour un livre de votre panier. Actualisez le catalogue et réessayez."},409);
