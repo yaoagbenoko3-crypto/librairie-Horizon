@@ -1,4 +1,5 @@
 import {requireAdmin} from "../../_lib/auth.js";
+import {writeAudit} from "../../_lib/audit.js";
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"no-store"}});
 async function ensureFields(db){
  const info=await db.prepare("PRAGMA table_info(orders)").all(),cols=new Set((info.results||[]).map(x=>x.name));
@@ -9,7 +10,7 @@ async function ensureFields(db){
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base indisponible."},503);
  try{
-  if(!await requireAdmin(request,env))return json({success:false,message:"Authentification requise."},401);
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
   await ensureFields(env.DB);
   const rows=await env.DB.prepare("SELECT o.id,o.customer_name,o.customer_phone,o.country,o.delivery_address,o.total_amount,o.payment_method,o.payment_status,o.payment_reference,o.order_status,o.created_at,GROUP_CONCAT(i.book_title || ' × ' || i.quantity, ', ') AS items FROM orders o LEFT JOIN order_items i ON i.order_id=o.id GROUP BY o.id ORDER BY o.created_at DESC LIMIT 150").all();
   return json({success:true,orders:rows.results||[]});
@@ -36,6 +37,7 @@ export async function onRequestPatch({request,env}){
    ];
    const result=await env.DB.batch(statements);
    if(!result[0]?.meta?.changes)return json({success:false,message:"Le paiement n'a pas pu être confirmé. Vérifiez à nouveau la commande."},409);
+   await writeAudit(env.DB,admin,"Confirmation du paiement","Commande",id,"Référence : "+reference);
    return json({success:true,message:"Paiement enregistré. La commission éligible a été créée une seule fois."});
   }
   const allowed=["Nouvelle","Confirmée","En préparation","Expédiée","Livrée","Annulée"];
@@ -51,10 +53,12 @@ export async function onRequestPatch({request,env}){
    }
    statements.push(env.DB.prepare("UPDATE commissions SET status='Annulée',paid_at=NULL WHERE order_id=? AND status IN ('En attente','Validée')").bind(id));
    await env.DB.batch(statements);
+   await writeAudit(env.DB,admin,"Annulation","Commande",id,"Stock restitué et commissions en attente annulées");
    return json({success:true,message:"Commande annulée. Le stock réservé a été restitué et les commissions non payées annulées."});
   }
   const r=await env.DB.prepare("UPDATE orders SET order_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND order_status!='Annulée'").bind(status,id).run();
   if(!r.meta?.changes)return json({success:false,message:"Cette commande est annulée ou ne peut plus être modifiée."},409);
+  await writeAudit(env.DB,admin,"Changement de statut","Commande",id,status);
   return json({success:true,message:"Statut de commande mis à jour."});
  }catch{return json({success:false,message:"Modification impossible. Vérifiez les données puis réessayez."},500);}
 }
