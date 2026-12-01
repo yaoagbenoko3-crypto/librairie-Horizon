@@ -15,7 +15,10 @@ export async function onRequestPost({request,env}){
  if([...quantities.values()].some(q=>q>30))return json({success:false,message:"La quantité maximale par livre est de 30."},400);
  const cookies=Object.fromEntries((request.headers.get("Cookie")||"").split(";").map(x=>x.trim().split("=")).filter(x=>x.length>=2).map(([k,...v])=>[k,v.join("=")]));
  const referralCode=clean(body.referralCode||cookies.lh_ref).toUpperCase(),reserved=[];
- const ip=request.headers.get("CF-Connecting-IP")||"unknown",rateKey=await digest(ip+"|"+phone);
+ const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+ const ipLimit=await consumeRateLimit(env.DB,"order-create-ip",ip,20,3600);
+ if(!ipLimit.allowed)return json({success:false,message:"Trop de commandes depuis cette connexion. Réessayez plus tard."},429);
+ const rateKey=await digest(ip+"|"+phone);
  try{
   await ensureReservationTable(env.DB);
   await ensureShippingSchema(env.DB);
