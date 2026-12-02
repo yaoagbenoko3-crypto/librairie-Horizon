@@ -1,7 +1,7 @@
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const clean=s=>String(s||"").replace(/[<>]/g," ").replace(/\s+/g," ").trim().slice(0,500);
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-const WA="https://wa.me/22899194421?text="+encodeURIComponent("Bonjour Librairie Horizon, je souhaite un renseignement sur un livre.");
+const WA="https://wa.me/22899194421";
 const PHONE="+228 99 19 44 21";
 const ADDRESS="Lomé, Togo, quartier Léo 2000, près du restaurant Le Raffiti et de la gendarmerie de Léo 2000.";
 const STOP=new Set(["avez","vous","avezvous","le","la","les","un","une","des","du","de","d","livre","livres","est","ce","cet","cette","sont","disponible","disponibles","chez","vous","svp","sil","vous","plait","bonjour","bonsoir","je","cherche","recherche","voudrais","veux","votre","catalogue","actuellement","estce","que","quoi","sur","pour","moi","a","au","aux","mon","ma"]);
@@ -35,13 +35,13 @@ function fallback(book,external){
  const intro="Oui ! Nous avons « "+book.title+" » dans notre catalogue.\nAuteur indiqué dans notre fiche : "+author+".\nRubrique : "+category+".";
  const summary=description?"\n\nÀ propos du livre : "+description.slice(0,650):"\n\nCe livre est référencé dans notre catalogue, mais sa présentation détaillée n'est pas encore renseignée.";
  const stock=Number(book.stock_quantity)>0&&book.stock_status==="En stock"?"\n\nBonne nouvelle : il est actuellement indiqué en stock.":"\n\nAttention : sa disponibilité immédiate doit être confirmée par notre équipe.";
- return intro+summary+stock+"\n\nSouhaitez-vous le commander ? Vous pouvez aussi nous écrire sur WhatsApp : "+WA;
+ return intro+summary+stock+"\n\nSouhaitez-vous le commander ? Vous pouvez utiliser le bouton WhatsApp en bas de cette fenêtre pour nous contacter.";
 }
 function generic(message){
  const q=message.toLocaleLowerCase("fr");
  if(/bonjour|bonsoir|salut|hello/.test(q))return "Bonjour et bienvenue chez Librairie Horizon ! 😊 Donnez-moi le titre du livre qui vous intéresse. Je vais vérifier notre catalogue et vous présenter son auteur et son contenu.";
  if(/adresse|situe|localis|où êtes|ou etes|lom[eé]|leo 2000|lé[o0]/.test(q))return "Nous sommes à "+ADDRESS+" Téléphone : "+PHONE+".";
- if(/téléphone|telephone|appeler|numéro|numero|contact/.test(q))return "Vous pouvez appeler la librairie au "+PHONE+" ou nous écrire sur WhatsApp : "+WA;
+ if(/téléphone|telephone|appeler|numéro|numero|contact/.test(q))return "Vous pouvez appeler la librairie au "+PHONE+" ou utiliser le bouton WhatsApp en bas de cette fenêtre.";
  if(/livraison|livrer|expédi|exped/.test(q))return "Les modalités et frais de livraison dépendent de votre destination. Indiquez-nous votre quartier ou votre ville pour obtenir une confirmation. Vous pouvez nous joindre au "+PHONE+".";
  return "Quel est le titre exact du livre que vous recherchez ? Je vais vérifier s'il figure dans notre catalogue.";
 }
@@ -69,7 +69,7 @@ export async function onRequestPost({request,env}){
   let answer="";
   if(env.AI){
    try{
-    const prompt="Tu es le conseiller libraire de Librairie Horizon à Lomé. Réponds en français, de façon naturelle, persuasive mais honnête (100 à 150 mots maximum). Le client demande si nous avons un livre. Le livre a été trouvé dans le catalogue et son stock est confirmé disponible. Présente clairement le titre, l'auteur, le thème, puis un petit résumé engageant pour aider le client à décider. N'invente aucun détail. Si la fiche boutique indique un auteur, présente-le comme l'auteur indiqué dans notre catalogue. Si une source bibliographique externe donne un auteur différent, signale avec tact qu'il peut s'agir d'une édition ou d'un résumé différent, sans remplacer silencieusement la fiche boutique. Ne révèle jamais les quantités en stock. Termine par une invitation à ajouter au panier ou à contacter la librairie. Informations vérifiées : "+JSON.stringify(details)+" Adresse : "+ADDRESS+" WhatsApp : "+WA;
+    const prompt="Tu es le conseiller libraire de Librairie Horizon à Lomé. Réponds en français, de façon naturelle, persuasive mais honnête (100 à 150 mots maximum). Le client demande si nous avons un livre. Le livre a été trouvé dans le catalogue et son stock est confirmé disponible. Présente clairement le titre, l'auteur, le thème, puis un petit résumé engageant pour aider le client à décider. N'invente aucun détail. Si la fiche boutique indique un auteur, présente-le comme l'auteur indiqué dans notre catalogue. Si une source bibliographique externe donne un auteur différent, signale avec tact qu'il peut s'agir d'une édition ou d'un résumé différent, sans remplacer silencieusement la fiche boutique. Ne révèle jamais les quantités en stock. Termine par une invitation à ajouter au panier ou à contacter la librairie. Informations vérifiées : "+JSON.stringify(details)+" Adresse : "+ADDRESS+". Ne donne aucune adresse web ni URL dans ta réponse. Si le client souhaite contacter la librairie, indique simplement : « Utilisez le bouton WhatsApp en bas de cette fenêtre ».
     const result=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[{role:"system",content:prompt},{role:"user",content:message}],max_tokens:300,temperature:0.25});
     answer=String(result?.response||"").trim();
    }catch(error){console.error("Workers AI assistant error",error?.message||error);}
