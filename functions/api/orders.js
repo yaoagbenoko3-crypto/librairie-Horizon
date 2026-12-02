@@ -40,7 +40,7 @@ export async function onRequestPost({request,env}){
    if(!onOrder&&Number(book.stock_quantity)<quantity)return json({success:false,message:"Stock insuffisant pour « "+book.title+" ». Quantité disponible : "+Number(book.stock_quantity)+"."},409);
    items.push({id,title:book.title,quantity,price,subtotal:price*quantity,reserve:!onOrder});
   }
-  const subtotal=items.reduce((sum,item)=>sum+item.subtotal,0),shippingFee=Number(shipping.fee||0),total=subtotal+shippingFee;
+  const subtotal=items.reduce((sum,item)=>sum+item.subtotal,0),partnerFee=Math.round(subtotal*0.10),shippingFee=Number(shipping.fee||0),total=subtotal+partnerFee+shippingFee;
   if(!Number.isSafeInteger(Math.round(total))||total<=0)return json({success:false,message:"Le montant de la commande est invalide."},409);
   if(body.paymentMethod==="Tchin"&&(total<100||total>100000000))return json({success:false,message:"Le paiement Mobile Money accepte les commandes de 100 à 100 000 000 FCFA."},409);
   for(const item of items.filter(x=>x.reserve)){
@@ -58,7 +58,7 @@ export async function onRequestPost({request,env}){
    ...reserved.map(item=>env.DB.prepare("INSERT INTO order_stock_reservations(order_id,book_id,quantity) VALUES(?,?,?)").bind(orderId,item.id,item.quantity))
   ];
   await env.DB.batch(statements);
-  return json({success:true,orderId,subtotalAmount:subtotal,shippingFee,totalAmount:total,currency:"XOF",deliveryMethod:method,message:"Votre commande a été enregistrée. La librairie vous contactera pour confirmer la préparation et les modalités de remise."},201);
+  return json({success:true,orderId,subtotalAmount:subtotal,partnerFeeAmount:partnerFee,shippingFee,totalAmount:total,currency:"XOF",deliveryMethod:method,message:"Votre commande a été enregistrée. La librairie vous contactera pour confirmer la préparation et les modalités de remise."},201);
  }catch(error){
   for(const item of reserved){try{await env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity+?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.quantity,item.id).run();}catch{}}
   if(String(error?.message||"").startsWith("STOCK_CHANGED:"))return json({success:false,message:"Le stock vient de changer pour un livre de votre panier. Actualisez le catalogue et réessayez."},409);
