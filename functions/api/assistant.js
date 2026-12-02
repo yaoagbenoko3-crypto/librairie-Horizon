@@ -78,6 +78,6 @@ export async function onRequestPost({request,env}){
   return json({success:true,answer,found:true,whatsapp:WA});
  }catch(error){
   console.error("Librairie Horizon assistant error",error?.stack||error?.message||error);
-  return json({success:false,message:"Une erreur technique empêche momentanément la recherche. Réessayez dans un instant ou utilisez le bouton vert de contact sous la conversation},500);
+  return json({success:false,message:"Une erreur technique empêche momentanément la recherche. Réessayez dans un instant ou utilisez le bouton vert de contact sous la conversation."},500);
  }
 }
