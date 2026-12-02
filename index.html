@@ -85,6 +85,18 @@ nav a:hover{color:#ffd16e}
 .book .book-invitation{color:#786044;background:#fff6e7;border-left:3px solid #e8b34e;border-radius:0 8px 8px 0;padding:8px 10px;margin:9px 0 11px;font-size:12px;font-style:italic;line-height:1.5}
 .book .book-price{color:#17396f;font-size:19px;font-weight:900}
 .book .book-description{color:#111111;font-size:12px;line-height:1.6;font-weight:450}
+
+.horizon-chat-launch{position:fixed;right:22px;bottom:22px;z-index:80;border:0;border-radius:999px;background:#d9b45b;color:#0d1b3e;padding:14px 19px;font-weight:850;box-shadow:0 10px 28px #07132c35;cursor:pointer}
+.horizon-chat{position:fixed;right:22px;bottom:86px;z-index:81;width:min(370px,calc(100vw - 28px));height:min(560px,calc(100vh - 120px));background:#fff;border:1px solid #dfe4ee;border-radius:18px;box-shadow:0 22px 70px #07132c40;display:none;overflow:hidden;flex-direction:column}
+.horizon-chat.open{display:flex}.horizon-chat-head{background:#0d1b3e;color:#fff;padding:15px 16px;display:flex;align-items:center;justify-content:space-between}
+.horizon-chat-head strong,.horizon-chat-head small{display:block}.horizon-chat-head small{color:#d9e2f3;font-size:11px}
+.horizon-chat-close{border:0;border-radius:50%;width:34px;height:34px;background:#ffffff20;color:#fff;font-size:20px;cursor:pointer}
+.horizon-chat-messages{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:10px;flex:1;background:#f7f8fb}
+.horizon-chat-bubble{max-width:90%;padding:10px 12px;border-radius:13px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.horizon-chat-bubble.bot{background:#fff;border:1px solid #e5e9f0;align-self:flex-start}.horizon-chat-bubble.user{background:#eaf2ff;color:#15376c;align-self:flex-end}
+.horizon-chat-form{display:flex;gap:8px;padding:12px;border-top:1px solid #e5e9f0}.horizon-chat-form input{min-width:0;flex:1;padding:11px;border:1px solid #d9deeb;border-radius:9px;font:inherit}
+.horizon-chat-form button{border:0;border-radius:9px;padding:0 14px;background:#0d1b3e;color:#fff;font-weight:750}
+.horizon-chat-links{padding:0 12px 12px;font-size:12px;background:#fff}.horizon-chat-links a{color:#176b45;font-weight:750}
 </style>
 </head>
 <body>
@@ -116,7 +128,7 @@ nav a:hover{color:#ffd16e}
 </section>
 <section class="section" id="contact"><div class="panel"><div class="eyebrow">Nous sommes à votre écoute</div><h2>Commander ou demander un renseignement</h2><p>Écrivez-nous sur WhatsApp pour demander le prix, confirmer la disponibilité d'un livre ou connaître les modalités de livraison.</p><div class="contact-row"><a class="btn" id="whatsappLink" href="https://wa.me/22899194421" target="_blank" rel="noopener noreferrer">Contacter Librairie Horizon sur WhatsApp</a></div><p class="small-note" id="storeContactDetails">Une demande envoyée sur WhatsApp ne constitue pas encore une commande confirmée. La librairie vous répondra pour confirmer les détails.</p></div></section>
 </main>
-<footer>© <span id="year"></span> <strong id="storeNameFooter">Librairie Horizon</strong> — Lire, apprendre, grandir.</footer>
+<section class="horizon-chat" id="horizonChat" aria-label="Assistant Librairie Horizon"><div class="horizon-chat-head"><div><strong>Assistant Librairie Horizon</strong><small>Une question sur un livre ? Nous sommes là.</small></div><button type="button" class="horizon-chat-close" id="horizonChatClose" aria-label="Fermer">×</button></div><div class="horizon-chat-messages" id="horizonChatMessages"><div class="horizon-chat-bubble bot">Bonjour et bienvenue ! 😊 Posez-moi votre question sur nos livres, leur disponibilité ou notre librairie.</div></div><form class="horizon-chat-form" id="horizonChatForm"><input id="horizonChatInput" maxlength="500" placeholder="Écrivez votre question…" required><button type="submit" id="horizonChatSend">Envoyer</button></form><div class="horizon-chat-links"><a href="https://wa.me/22899194421" target="_blank" rel="noopener noreferrer">Contacter la librairie sur WhatsApp</a> · +228 99 19 44 21</div></section><button type="button" class="horizon-chat-launch" id="horizonChatLaunch">✦ Poser une question</button><footer>© <span id="year"></span> <strong id="storeNameFooter">Librairie Horizon</strong> — Lire, apprendre, grandir.</footer>
 <script>
 // Catalogue public : uniquement les titres et leur état de disponibilité.
 // Les quantités exactes ne sont volontairement pas intégrées à cette page.
@@ -254,6 +266,8 @@ const waMessage=encodeURIComponent('Bonjour Librairie Horizon, je souhaite avoir
 el('whatsappLink').href='https://wa.me/22899194421?text='+waMessage;
 loadStoreSettings();checkTchinReturn();
 render();
+
+(()=>{const panel=document.getElementById('horizonChat'),launch=document.getElementById('horizonChatLaunch'),close=document.getElementById('horizonChatClose'),form=document.getElementById('horizonChatForm'),input=document.getElementById('horizonChatInput'),messages=document.getElementById('horizonChatMessages'),send=document.getElementById('horizonChatSend');if(!panel||!form)return;const add=(value,who)=>{const node=document.createElement('div');node.className='horizon-chat-bubble '+who;node.textContent=value;messages.appendChild(node);messages.scrollTop=messages.scrollHeight;};launch.addEventListener('click',()=>{panel.classList.add('open');launch.hidden=true;input.focus();});close.addEventListener('click',()=>{panel.classList.remove('open');launch.hidden=false;});form.addEventListener('submit',async event=>{event.preventDefault();const question=input.value.trim();if(!question)return;add(question,'user');input.value='';send.disabled=true;send.textContent='…';try{const response=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:question})});const data=await response.json();if(!response.ok)throw new Error(data.message||'Service indisponible');add(data.answer||'Notre équipe peut vous aider sur WhatsApp.','bot');}catch{add('Je ne peux pas répondre pour le moment. Écrivez-nous directement sur WhatsApp : https://wa.me/22899194421 ou appelez le +228 99 19 44 21.','bot');}finally{send.disabled=false;send.textContent='Envoyer';input.focus();}});})();
 </script>
 </body>
 </html>
