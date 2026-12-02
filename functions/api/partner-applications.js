@@ -21,8 +21,8 @@ export async function onRequestPost({request,env}){
  try{
   await ensureTable(env.DB);
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
-  const ipLimit=await consumeRateLimit(env.DB,"partner-application-ip",ip,5,3600);
-  if(!ipLimit.allowed)return json({success:false,message:"Trop de candidatures depuis cette connexion. Réessayez dans une heure."},429);
+  const ipLimit=await consumeRateLimit(env.DB,"partner-application-ip",ip,25,3600);
+  if(!ipLimit.allowed)return json({success:false,message:"Limite temporaire atteinte depuis cette connexion. Réessayez dans une heure ou utilisez un autre réseau si plusieurs personnes partagent cette connexion."},429);
   const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_applications WHERE phone=? AND created_at>=datetime('now','-1 day')").bind(phone).first();
   if(Number(recent?.n||0)>=3)return json({success:false,message:"Trop de demandes récentes pour ce numéro."},429);
   const duplicate=await env.DB.prepare("SELECT id FROM partner_applications WHERE email=? AND status='En attente' LIMIT 1").bind(email).first();
