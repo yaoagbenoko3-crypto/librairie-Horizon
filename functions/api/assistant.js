@@ -57,12 +57,12 @@ export async function onRequestPost({request,env}){
   const ranked=books.map(book=>({book,score:scoreTitle(message,book.title)})).sort((a,b)=>b.score-a.score);
   const best=ranked[0];
   if(!best||best.score<0.48){
-   return json({success:true,answer:"Désolé, nous n'avons pas ce livre dans notre catalogue actuellement. Il est possible que notre équipe puisse vous renseigner sur une prochaine disponibilité. Contactez-nous sur WhatsApp : "+WA+" ou au "+PHONE+".",whatsapp:WA,found:false});
+   return json({success:true,answer:"Désolé, nous n'avons pas ce livre dans notre catalogue actuellement. Il est possible que notre équipe puisse vous renseigner sur une prochaine disponibilité. Utilisez le bouton vert « Contacter la librairie sur WhatsApp » sous cette conversation ou appelez-nous au "+PHONE+".",whatsapp:WA,found:false});
   }
   const book=best.book;
   const inStock=Number(book.stock_quantity)>0&&book.stock_status==="En stock";
   if(!inStock){
-   return json({success:true,answer:"J'ai retrouvé « "+book.title+" » dans notre catalogue, mais il n'est pas indiqué comme disponible actuellement. Désolé pour cela. Contactez-nous sur WhatsApp : "+WA+" pour vérifier une prochaine disponibilité.",whatsapp:WA,found:true});
+   return json({success:true,answer:"J'ai retrouvé « "+book.title+" » dans notre catalogue, mais il n'est pas indiqué comme disponible actuellement. Désolé pour cela. Utilisez le bouton vert « Contacter la librairie sur WhatsApp » sous cette conversation pour vérifier une prochaine disponibilité.",whatsapp:WA,found:true});
   }
   const external=(!book.description||!book.category||!book.author)?await googleDetails(book.title):null;
   const details={title:book.title,author:book.author||"",category:book.category||"",description:book.description||"",stock:"En stock",external};
@@ -78,6 +78,6 @@ export async function onRequestPost({request,env}){
   return json({success:true,answer,found:true,whatsapp:WA});
  }catch(error){
   console.error("Librairie Horizon assistant error",error?.stack||error?.message||error);
-  return json({success:false,message:"Une erreur technique empêche momentanément la recherche. Réessayez dans un instant ou contactez-nous sur WhatsApp : "+WA},500);
+  return json({success:false,message:"Une erreur technique empêche momentanément la recherche. Réessayez dans un instant ou utilisez le bouton vert de contact sous la conversation},500);
  }
 }
