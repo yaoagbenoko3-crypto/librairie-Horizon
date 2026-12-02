@@ -78,8 +78,8 @@ export async function onRequestPost({request,env}){
    if(Number(book.stock_quantity)<quantity)return json({success:false,message:"Stock insuffisant : il reste "+Number(book.stock_quantity)+" exemplaire(s)."},409);
    const finalTitle=book.title,finalAuthor=book.author||author||null;
    const results=await env.DB.batch([
-    env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity-?,stock_status=CASE WHEN stock_quantity-?<=0 THEN 'Épuisé' ELSE stock_status END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND stock_quantity>=?").bind(quantity,quantity,bookId,quantity),
-    env.DB.prepare("INSERT INTO store_sales(id,book_id,book_title,book_author,quantity,unit_price,total_amount,sales_channel) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM books WHERE id=? AND is_active=1)").bind(id,bookId,finalTitle,finalAuthor,quantity,unitPrice,total,channel,bookId)
+    env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity-?,stock_status=CASE WHEN stock_quantity-?<=0 THEN 'Épuisé' ELSE stock_status END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND stock_quantity=?").bind(quantity,quantity,bookId,Number(book.stock_quantity)),
+    env.DB.prepare("INSERT INTO store_sales(id,book_id,book_title,book_author,quantity,unit_price,total_amount,sales_channel) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM books WHERE id=? AND is_active=1 AND stock_quantity=?)").bind(id,bookId,finalTitle,finalAuthor,quantity,unitPrice,total,channel,bookId,Number(book.stock_quantity)-quantity)
    ]);
    if(!results[0]?.meta?.changes||!results[1]?.meta?.changes)return json({success:false,message:"La vente n'a pas été enregistrée. Vérifie le stock puis réessaie."},409);
    await writeAudit(env.DB,admin,"Vente boutique","Vente",id,finalTitle+" × "+quantity+" · "+total+" FCFA · "+channel);
