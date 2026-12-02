@@ -15,7 +15,9 @@ export function isSameOriginMutation(request) {
   const fetchSite = String(request.headers.get("Sec-Fetch-Site") || "").toLowerCase();
   if (fetchSite === "cross-site") return false;
   const origin = request.headers.get("Origin");
-  if (!origin) return true; // Non-browser clients may not send Origin; session token remains mandatory.
+  // Cookie-authenticated browser mutations must prove same-origin. If Origin is absent,
+  // accept only an explicit Fetch Metadata same-origin signal; otherwise fail closed.
+  if (!origin) return fetchSite === "same-origin";
   try { return new URL(origin).origin === new URL(request.url).origin; }
   catch { return false; }
 }
