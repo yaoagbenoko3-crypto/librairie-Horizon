@@ -99,7 +99,9 @@ export async function onRequestPost({request,env}){
     const body=await request.json().catch(()=>({}));
     const limit=Math.min(8,Math.max(1,Number(body.limit)||8));
     const afterId=String(body.afterId||"").slice(0,100);
-    const rows=await env.DB.prepare("SELECT id,title,author,category,description,cover_url FROM books WHERE is_active=1 AND (author IS NULL OR author='' OR category IS NULL OR category='' OR description IS NULL OR description='' OR cover_url IS NULL OR cover_url='') AND id>? ORDER BY id LIMIT ?").bind(afterId,limit).all();
+    const includeComplete=body.includeComplete===true;
+    const missing="(author IS NULL OR author='' OR category IS NULL OR category='' OR description IS NULL OR description='' OR cover_url IS NULL OR cover_url='')";
+    const rows=await env.DB.prepare("SELECT id,title,author,category,description,cover_url FROM books WHERE is_active=1 AND "+(includeComplete?"1=1":missing)+" AND id>? ORDER BY id LIMIT ?").bind(afterId,limit).all();
     let enriched=0,unmatched=0,checked=0;
     const details=[];
     for(const book of rows.results||[]){
@@ -139,7 +141,7 @@ export async function onRequestPost({request,env}){
     return json({
       success:true,checked,enriched,unmatched,remaining:Number(remaining?.total||0),
       nextAfterId:(rows.results||[]).at(-1)?.id||afterId,
-      hasMore:(rows.results||[]).length===limit,
+      hasMore:(rows.results||[]).length===limit,\n      includeComplete,
       details
     });
   }catch(error){
