@@ -41,12 +41,20 @@ function makePdf(lines){
  return new TextEncoder().encode(pdf);
 }
 async function getReport(db,range){
- const [summary,rows,books]=await Promise.all([
+ const [storeSummary,storeRows,onlineSummary,onlineRows]=await Promise.all([
   db.prepare("SELECT COUNT(*) AS sale_count,COALESCE(SUM(quantity),0) AS quantity,COALESCE(SUM(total_amount),0) AS revenue FROM store_sales WHERE date(created_at)>=date(?) AND date(created_at)<date(?)").bind(range.start,range.end).first(),
   db.prepare("SELECT id,book_title,book_author,quantity,unit_price,total_amount,sales_channel,created_at FROM store_sales WHERE date(created_at)>=date(?) AND date(created_at)<date(?) ORDER BY created_at DESC LIMIT 1000").bind(range.start,range.end).all(),
-  db.prepare("SELECT book_title,COALESCE(SUM(quantity),0) AS quantity,COALESCE(SUM(total_amount),0) AS revenue FROM store_sales WHERE date(created_at)>=date(?) AND date(created_at)<date(?) GROUP BY book_title ORDER BY quantity DESC LIMIT 100").bind(range.start,range.end).all()
+  db.prepare("SELECT COUNT(DISTINCT o.id) AS sale_count,COALESCE(SUM(i.quantity),0) AS quantity,COALESCE(SUM(i.subtotal),0) AS revenue FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.payment_status='Payée' AND o.order_status!='Annulée' AND date(COALESCE(o.paid_at,o.created_at))>=date(?) AND date(COALESCE(o.paid_at,o.created_at))<date(?)").bind(range.start,range.end).first(),
+  db.prepare("SELECT o.id,i.book_title,COALESCE(b.author,'') AS book_author,i.quantity,i.unit_price,i.subtotal AS total_amount,'Site internet' AS sales_channel,COALESCE(o.paid_at,o.created_at) AS created_at FROM orders o JOIN order_items i ON i.order_id=o.id LEFT JOIN books b ON b.id=i.book_id WHERE o.payment_status='Payée' AND o.order_status!='Annulée' AND date(COALESCE(o.paid_at,o.created_at))>=date(?) AND date(COALESCE(o.paid_at,o.created_at))<date(?) ORDER BY COALESCE(o.paid_at,o.created_at) DESC LIMIT 1000").bind(range.start,range.end).all()
  ]);
- return {summary:{saleCount:Number(summary?.sale_count||0),quantity:Number(summary?.quantity||0),revenue:Number(summary?.revenue||0)},sales:rows.results||[],bestSellers:books.results||[]};
+ const storeSales=(storeRows.results||[]).map(x=>({...x,source:"Boutique"}));
+ const onlineSales=(onlineRows.results||[]).map(x=>({...x,source:"Site internet"}));
+ const sales=[...storeSales,...onlineSales].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,2000);
+ const aggregate=new Map();
+ for(const sale of sales){const key=sale.book_title;const item=aggregate.get(key)||{book_title:key,quantity:0,revenue:0,storeQuantity:0,onlineQuantity:0};item.quantity+=Number(sale.quantity||0);item.revenue+=Number(sale.total_amount||0);if(sale.source==="Site internet")item.onlineQuantity+=Number(sale.quantity||0);else item.storeQuantity+=Number(sale.quantity||0);aggregate.set(key,item);}
+ const store={saleCount:Number(storeSummary?.sale_count||0),quantity:Number(storeSummary?.quantity||0),revenue:Number(storeSummary?.revenue||0)};
+ const online={saleCount:Number(onlineSummary?.sale_count||0),quantity:Number(onlineSummary?.quantity||0),revenue:Number(onlineSummary?.revenue||0)};
+ return {summary:{saleCount:store.saleCount+online.saleCount,quantity:store.quantity+online.quantity,revenue:store.revenue+online.revenue,store,online},sales,bestSellers:[...aggregate.values()].sort((a,b)=>b.quantity-a.quantity).slice(0,100)};
 }
 export async function onRequestGet({request,env}){
  if(!env?.DB)return json({success:false,message:"Base de données indisponible."},503);
@@ -56,8 +64,8 @@ export async function onRequestGet({request,env}){
   const params=new URL(request.url).searchParams,range=periodRange(params);if(!range)return json({success:false,message:"Période invalide."},400);
   const report=await getReport(env.DB,range);
   if(params.get("format")==="pdf"){
-   const lines=["LIBRAIRIE HORIZON - RAPPORT DES VENTES EN BOUTIQUE",range.label,"Periode : "+range.start+" au "+addDays(range.end,-1)," ","Nombre de ventes : "+report.summary.saleCount,"Quantites vendues : "+report.summary.quantity,"Chiffre d'affaires : "+report.summary.revenue.toLocaleString("fr-FR")+" FCFA"," ","DETAIL DES VENTES","Date/heure | Livre | Auteur | Qte | Prix unite | Total | Canal"];
-   for(const sale of report.sales)lines.push(sale.created_at+" | "+sale.book_title+" | "+(sale.book_author||"-")+" | "+sale.quantity+" | "+sale.unit_price+" | "+sale.total_amount+" | "+sale.sales_channel);
+   const lines=["LIBRAIRIE HORIZON - RAPPORT DES VENTES",range.label,"Periode : "+range.start+" au "+addDays(range.end,-1)," ","Nombre de ventes : "+report.summary.saleCount,"Quantites vendues : "+report.summary.quantity,"Chiffre d'affaires : "+report.summary.revenue.toLocaleString("fr-FR")+" FCFA"," ","DETAIL DES VENTES","Origine | Date/heure | Livre | Auteur | Qte | Prix unite | Total | Canal"];
+   for(const sale of report.sales)lines.push(sale.source+" | "+sale.created_at+" | "+sale.book_title+" | "+(sale.book_author||"-")+" | "+sale.quantity+" | "+sale.unit_price+" | "+sale.total_amount+" | "+sale.sales_channel);
    lines.push(" ","LIVRES LES PLUS VENDUS");for(const b of report.bestSellers)lines.push(b.book_title+" : "+b.quantity+" exemplaire(s) - "+Number(b.revenue).toLocaleString("fr-FR")+" FCFA");
    const bytes=makePdf(lines);return new Response(bytes,{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="rapport-ventes-'+range.type+'-'+range.value+'.pdf"',"Cache-Control":"no-store"}});
   }
