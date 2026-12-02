@@ -6,3 +6,7 @@ pages_build_output_dir = "."
 binding = "DB"
 database_name = "librairie-horizon"
 database_id = "3a6e9b23-9d85-4d03-a931-f1617fdc4710"
+
+[ai]
+binding = "AI"
+remote = true
