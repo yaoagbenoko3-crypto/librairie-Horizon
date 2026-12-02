@@ -25,9 +25,9 @@ export async function onRequestPost({request,env}){
   if(!ipLimit.allowed)return json({success:false,message:"Limite temporaire atteinte depuis cette connexion. Réessayez dans une heure ou utilisez un autre réseau si plusieurs personnes partagent cette connexion."},429);
   // Un numéro de téléphone ne peut servir qu'à une seule candidature, quel que soit son statut.
   // La comparaison se fait sur les chiffres pour neutraliser espaces, tirets et indicatifs écrits différemment.
-  const phoneDigits=phone.replace(/\\D/g,"");
+  const phoneDigits=phone.replace(/\D/g,"");
   const knownPhones=await env.DB.prepare("SELECT phone FROM partner_applications UNION ALL SELECT phone FROM partners").all();
-  const phoneAlreadyUsed=(knownPhones.results||[]).some(row=>String(row.phone||"").replace(/\\D/g,"")===phoneDigits);
+  const phoneAlreadyUsed=(knownPhones.results||[]).some(row=>String(row.phone||"").replace(/\D/g,"")===phoneDigits);
   if(phoneAlreadyUsed)return json({success:false,message:"Ce numéro de téléphone a déjà été utilisé pour une candidature ou un compte partenaire. Chaque demande doit utiliser un numéro unique."},409);
   const duplicate=await env.DB.prepare("SELECT id FROM partner_applications WHERE email=? LIMIT 1").bind(email).first();
   if(duplicate)return json({success:false,message:"Une candidature avec cette adresse e-mail a déjà été envoyée. Elle ne peut pas être soumise une seconde fois."},409);
