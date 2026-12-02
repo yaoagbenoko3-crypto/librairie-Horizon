@@ -141,7 +141,8 @@ export async function onRequestPost({request,env}){
     return json({
       success:true,checked,enriched,unmatched,remaining:Number(remaining?.total||0),
       nextAfterId:(rows.results||[]).at(-1)?.id||afterId,
-      hasMore:(rows.results||[]).length===limit,\n      includeComplete,
+      hasMore:(rows.results||[]).length===limit,
+      includeComplete,
       details
     });
   }catch(error){
