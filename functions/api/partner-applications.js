@@ -23,10 +23,14 @@ export async function onRequestPost({request,env}){
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
   const ipLimit=await consumeRateLimit(env.DB,"partner-application-ip",ip,25,3600);
   if(!ipLimit.allowed)return json({success:false,message:"Limite temporaire atteinte depuis cette connexion. Réessayez dans une heure ou utilisez un autre réseau si plusieurs personnes partagent cette connexion."},429);
-  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM partner_applications WHERE phone=? AND created_at>=datetime('now','-1 day')").bind(phone).first();
-  if(Number(recent?.n||0)>=3)return json({success:false,message:"Trop de demandes récentes pour ce numéro."},429);
-  const duplicate=await env.DB.prepare("SELECT id FROM partner_applications WHERE email=? AND status='En attente' LIMIT 1").bind(email).first();
-  if(duplicate)return json({success:false,message:"Une candidature avec cette adresse e-mail est déjà en attente."},409);
+  // Un numéro de téléphone ne peut servir qu'à une seule candidature, quel que soit son statut.
+  // La comparaison se fait sur les chiffres pour neutraliser espaces, tirets et indicatifs écrits différemment.
+  const phoneDigits=phone.replace(/\\D/g,"");
+  const knownPhones=await env.DB.prepare("SELECT phone FROM partner_applications UNION ALL SELECT phone FROM partners").all();
+  const phoneAlreadyUsed=(knownPhones.results||[]).some(row=>String(row.phone||"").replace(/\\D/g,"")===phoneDigits);
+  if(phoneAlreadyUsed)return json({success:false,message:"Ce numéro de téléphone a déjà été utilisé pour une candidature ou un compte partenaire. Chaque demande doit utiliser un numéro unique."},409);
+  const duplicate=await env.DB.prepare("SELECT id FROM partner_applications WHERE email=? LIMIT 1").bind(email).first();
+  if(duplicate)return json({success:false,message:"Une candidature avec cette adresse e-mail a déjà été envoyée. Elle ne peut pas être soumise une seconde fois."},409);
   const id=crypto.randomUUID(),salt=randomHex(16),hash=await passwordHash(password,salt);
   await env.DB.prepare("INSERT INTO partner_applications(id,last_name,first_name,country,city,phone,email,consent_at,password_hash,password_salt) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?,?)").bind(id,lastName,firstName,country,city,phone,email,hash,salt).run();
   return json({success:true,applicationId:id,message:"Votre candidature a été reçue. Votre mot de passe est protégé. Vous pourrez vous connecter dès que l'administrateur aura approuvé votre candidature."},201);
