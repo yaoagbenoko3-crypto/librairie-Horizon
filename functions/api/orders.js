@@ -40,7 +40,7 @@ export async function onRequestPost({request,env}){
    if(!onOrder&&Number(book.stock_quantity)<quantity)return json({success:false,message:"Stock insuffisant pour « "+book.title+" ». Quantité disponible : "+Number(book.stock_quantity)+"."},409);
    items.push({id,title:book.title,quantity,price,subtotal:price*quantity,reserve:!onOrder});
   }
-  const subtotal=items.reduce((sum,item)=>sum+item.subtotal,0),partnerFee=Math.round(subtotal*0.10),shippingFee=Number(shipping.fee||0),total=subtotal+partnerFee+shippingFee;
+  const subtotal=items.reduce((sum,item)=>sum+item.subtotal,0),partnerFee=items.reduce((sum,item)=>sum+Math.round(item.price*0.10)*item.quantity,0),shippingFee=Number(shipping.fee||0),total=subtotal+partnerFee+shippingFee;
   if(!Number.isSafeInteger(Math.round(total))||total<=0)return json({success:false,message:"Le montant de la commande est invalide."},409);
   if(body.paymentMethod==="Tchin"&&(total<100||total>100000000))return json({success:false,message:"Le paiement Mobile Money accepte les commandes de 100 à 100 000 000 FCFA."},409);
   for(const item of items.filter(x=>x.reserve)){
