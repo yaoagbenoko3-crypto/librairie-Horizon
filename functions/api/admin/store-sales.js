@@ -25,7 +25,6 @@ function makePdf(report,range){
  const catalogId=add(""),pagesId=add(""),fontId=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),boldId=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"),pageIds=[];
  const navy="0.05 0.10 0.23",blue="0.12 0.22 0.40",gold="0.85 0.70 0.36",ink="0.12 0.16 0.23",muted="0.39 0.44 0.53",line="0.88 0.90 0.93",paper="0.96 0.97 0.98";
  const pages=[];
- const drawText=(a,x,y,size=9,font="F1",color=ink)=>{a.push(color+" rg BT /"+font+" "+size+" Tf 1 0 0 1 "+x+" "+y+" Tm ("+pdfEscape(a)+" ) Tj ET");};
  const txt=(a,s,x,y,size=9,font="F1",color=ink)=>a.push(color+" rg BT /"+font+" "+size+" Tf 1 0 0 1 "+x+" "+y+" Tm ("+pdfEscape(s)+") Tj ET");
  const rect=(a,x,y,w,h,color)=>a.push(color+" rg "+x+" "+y+" "+w+" "+h+" re f");
  const rule=(a,x,y,w)=>a.push(line+" RG 0.6 w "+x+" "+y+" m "+(x+w)+" "+y+" l S");
@@ -33,7 +32,7 @@ function makePdf(report,range){
  const best=report.bestSellers||[],sales=report.sales||[],summary=report.summary||{};
  const inventoryPages=[];for(let i=0;i<best.length;i+=19)inventoryPages.push(best.slice(i,i+19));if(!inventoryPages.length)inventoryPages.push([]);
  const detailPages=[];for(let i=0;i<sales.length;i+=20)detailPages.push(sales.slice(i,i+20));if(!detailPages.length)detailPages.push([]);
- const addPage=(stream)=>{const streamId=add("<< /Length "+stream.length+" >>\\nstream\\n"+stream+"\\nendstream");const pageId=add("<< /Type /Page /Parent "+pagesId+" 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 "+fontId+" 0 R /F2 "+boldId+" 0 R >> >> /Contents "+streamId+" 0 R >>");pageIds.push(pageId);};
+ const addPage=(stream)=>{const streamId=add("<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream");const pageId=add("<< /Type /Page /Parent "+pagesId+" 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 "+fontId+" 0 R /F2 "+boldId+" 0 R >> >> /Contents "+streamId+" 0 R >>");pageIds.push(pageId);};
  // Cover and KPI overview.
  let a=[];rect(a,0,H-118,W,118,navy);rect(a,0,H-124,W,6,gold);
  txt(a,"LIBRAIRIE HORIZON",38,H-43,11,"F2","1 1 1");txt(a,"RAPPORT DES VENTES",38,H-78,25,"F2","1 1 1");txt(a,range.label+"  |  "+range.start+" au "+addDays(range.end,-1),40,H-99,10,"F1","0.88 0.91 0.96");
@@ -49,24 +48,24 @@ function makePdf(report,range){
  txt(a,"Les ventes du site sont incluses uniquement lorsque le paiement est confirme.",38,190,9,"F1",muted);
  txt(a,"Les prix presentes sont les prix effectivement enregistres au moment de chaque vente.",38,175,9,"F1",muted);
  rule(a,38,145,W-76);txt(a,"Document de gestion interne - Librairie Horizon",38,125,8,"F1",muted);
- addPage(a.join("\\n"));
+ addPage(a.join("\n"));
  // Inventory table with weighted average unit price and total.
  inventoryPages.forEach((rows,idx)=>{let p=[];rect(p,0,H-78,W,78,navy);txt(p,"LIBRAIRIE HORIZON  /  INVENTAIRE DES VENTES",34,H-36,16,"F2","1 1 1");txt(p,range.label+"  -  Page "+(idx+1)+" / "+inventoryPages.length,35,H-58,9,"F1","0.88 0.91 0.96");
  const y0=H-112;rect(p,30,y0-8,W-60,28,blue);
  const cols=[38,310,478,552,658,806];const heads=["LIVRE","AUTEUR","QTE VENDUE","PRIX MOYEN","TOTAL VENDU"];heads.forEach((h,i)=>txt(p,h,cols[i],y0+2,8,"F2","1 1 1"));
  let y=y0-35;rows.forEach((b,i)=>{if(i%2===0)rect(p,30,y-7,W-60,25,paper);const avg=b.quantity?Math.round(b.revenue/b.quantity):0;txt(p,String(b.book_title).slice(0,43),cols[0],y,8,"F2",ink);txt(p,String(b.book_author||"-").slice(0,25),cols[1],y,8,"F1",muted);txt(p,String(b.quantity),cols[2],y,8,"F2",ink);txt(p,money(avg),cols[3],y,8,"F1",ink);txt(p,money(b.revenue),cols[4],y,8,"F2",navy);y-=25;});
  if(!rows.length)txt(p,"Aucune vente enregistree pour cette periode.",38,y0-38,10,"F1",muted);
- rule(p,30,35,W-60);txt(p,"Quantites et prix regroupes par livre et auteur. Prix moyen pondere = chiffre d'affaires / quantite.",34,20,7,"F1",muted);addPage(p.join("\\n"));});
+ rule(p,30,35,W-60);txt(p,"Quantites et prix regroupes par livre et auteur. Prix moyen pondere = chiffre d'affaires / quantite.",34,20,7,"F1",muted);addPage(p.join("\n"));});
  // Transaction-level details, with actual unit price on every sale.
  detailPages.forEach((rows,idx)=>{let p=[];rect(p,0,H-78,W,78,navy);txt(p,"LIBRAIRIE HORIZON  /  DETAIL DES TRANSACTIONS",34,H-36,15,"F2","1 1 1");txt(p,range.label+"  -  Page "+(idx+1)+" / "+detailPages.length,35,H-58,9,"F1","0.88 0.91 0.96");
  const y0=H-112;rect(p,30,y0-8,W-60,28,blue);const x=[36,145,392,478,548,650,744];["DATE","LIVRE","AUTEUR","QTE","PRIX UNIT.","TOTAL","ORIGINE"].forEach((h,i)=>txt(p,h,x[i],y0+2,7,"F2","1 1 1"));
  let y=y0-34;rows.forEach((s,i)=>{if(i%2===0)rect(p,30,y-7,W-60,24,paper);txt(p,fmtDate(s.created_at).slice(0,16),x[0],y,7,"F1",muted);txt(p,String(s.book_title||"").slice(0,39),x[1],y,7,"F2",ink);txt(p,String(s.book_author||"-").slice(0,17),x[2],y,7,"F1",muted);txt(p,String(s.quantity),x[3],y,7,"F2",ink);txt(p,money(s.unit_price),x[4],y,7,"F1",ink);txt(p,money(s.total_amount),x[5],y,7,"F2",navy);txt(p,s.source==="Site internet"?"Site":"Boutique",x[6],y,7,"F2",s.source==="Site internet"?"0.10 0.27 0.60":"0.55 0.29 0.04");y-=24;});
  if(!rows.length)txt(p,"Aucune transaction enregistree.",38,y0-38,10,"F1",muted);
- rule(p,30,35,W-60);txt(p,"Detail des ventes - montants en FCFA.",34,20,7,"F1",muted);addPage(p.join("\\n"));});
+ rule(p,30,35,W-60);txt(p,"Detail des ventes - montants en FCFA.",34,20,7,"F1",muted);addPage(p.join("\n"));});
  objects[ catalogId-1 ]="<< /Type /Catalog /Pages "+pagesId+" 0 R >>";
  objects[ pagesId-1 ]="<< /Type /Pages /Kids ["+pageIds.map(id=>id+" 0 R").join(" ")+"] /Count "+pageIds.length+" >>";
- let pdf="%PDF-1.4\\n",offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\\n"+obj+"\\nendobj\\n";});
- const xref=pdf.length;pdf+="xref\\n0 "+(objects.length+1)+"\\n0000000000 65535 f \\n";for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \\n";pdf+="trailer\\n<< /Size "+(objects.length+1)+" /Root "+catalogId+" 0 R >>\\nstartxref\\n"+xref+"\\n%%EOF";return new TextEncoder().encode(pdf);
+ let pdf="%PDF-1.4\n",offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\n"+obj+"\nendobj\n";});
+ const xref=pdf.length;pdf+="xref\n0 "+(objects.length+1)+"\n0000000000 65535 f \n";for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \n";pdf+="trailer\n<< /Size "+(objects.length+1)+" /Root "+catalogId+" 0 R >>\nstartxref\n"+xref+"\n%%EOF";return new TextEncoder().encode(pdf);
 }
 async function getReport(db,range){
  const [storeSummary,storeRows,onlineSummary,onlineRows]=await Promise.all([
