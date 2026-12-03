@@ -17,53 +17,27 @@ async function ensureSchema(db){
  await db.prepare("CREATE INDEX IF NOT EXISTS idx_store_sales_created ON store_sales(created_at)").run();
  await db.prepare("CREATE INDEX IF NOT EXISTS idx_store_sales_book ON store_sales(book_id)").run();
 }
-function ascii(v){return String(v??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[’‘]/g,"'").replace(/[–—]/g,"-").replace(/[€]/g,"EUR").replace(/[^\\x20-\\x7E]/g,"?");}
-function pdfEscape(v){return ascii(v).replace(/\\\\/g,"\\\\\\\\").replace(/\\(/g,"\\\\(").replace(/\\)/g,"\\\\)");}
-function money(v){return Number(v||0).toLocaleString("fr-FR")+" FCFA";}
-function makePdf(report,range){
- const W=842,H=595,objects=[],add=o=>{objects.push(o);return objects.length;};
- const catalogId=add(""),pagesId=add(""),fontId=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),boldId=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"),pageIds=[];
- const navy="0.05 0.10 0.23",blue="0.12 0.22 0.40",gold="0.85 0.70 0.36",ink="0.12 0.16 0.23",muted="0.39 0.44 0.53",line="0.88 0.90 0.93",paper="0.96 0.97 0.98";
- const pages=[];
- const txt=(a,s,x,y,size=9,font="F1",color=ink)=>a.push(color+" rg BT /"+font+" "+size+" Tf 1 0 0 1 "+x+" "+y+" Tm ("+pdfEscape(s)+") Tj ET");
- const rect=(a,x,y,w,h,color)=>a.push(color+" rg "+x+" "+y+" "+w+" "+h+" re f");
- const rule=(a,x,y,w)=>a.push(line+" RG 0.6 w "+x+" "+y+" m "+(x+w)+" "+y+" l S");
- const fmtDate=s=>String(s||"").replace("T"," ").slice(0,16);
- const best=report.bestSellers||[],sales=report.sales||[],summary=report.summary||{};
- const inventoryPages=[];for(let i=0;i<best.length;i+=19)inventoryPages.push(best.slice(i,i+19));if(!inventoryPages.length)inventoryPages.push([]);
- const detailPages=[];for(let i=0;i<sales.length;i+=20)detailPages.push(sales.slice(i,i+20));if(!detailPages.length)detailPages.push([]);
- const addPage=(stream)=>{const streamId=add("<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream");const pageId=add("<< /Type /Page /Parent "+pagesId+" 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 "+fontId+" 0 R /F2 "+boldId+" 0 R >> >> /Contents "+streamId+" 0 R >>");pageIds.push(pageId);};
- // Cover and KPI overview.
- let a=[];rect(a,0,H-118,W,118,navy);rect(a,0,H-124,W,6,gold);
- txt(a,"LIBRAIRIE HORIZON",38,H-43,11,"F2","1 1 1");txt(a,"RAPPORT DES VENTES",38,H-78,25,"F2","1 1 1");txt(a,range.label+"  |  "+range.start+" au "+addDays(range.end,-1),40,H-99,10,"F1","0.88 0.91 0.96");
- txt(a,"EDITION DU "+new Date().toLocaleString("fr-FR",{timeZone:"Africa/Lome"}),W-220,H-43,8,"F1","0.88 0.91 0.96");
- const cards=[["LIVRES VENDUS",summary.quantity||0],["NOMBRE DE VENTES",summary.saleCount||0],["CHIFFRE D'AFFAIRES",money(summary.revenue)],["PRIX MOYEN / LIVRE",money(summary.quantity?Math.round(summary.revenue/summary.quantity):0)]];
- cards.forEach((v,i)=>{const x=38+i*194;rect(a,x,355,178,75,paper);txt(a,v[0],x+12,410,8,"F2",muted);txt(a,String(v[1]),x+12,380, i===2||i===3?12:20,"F2",navy);});
- txt(a,"REPARTITION PAR CANAL",38,325,11,"F2",navy);
- rect(a,38,265,365,42,"0.99 0.97 0.92");rect(a,411,265,393,42,"0.93 0.96 1.00");
- txt(a,"BOUTIQUE",52,289,9,"F2","0.55 0.29 0.04");txt(a,(summary.store?.quantity||0)+" livres  |  "+money(summary.store?.revenue),52,274,10,"F2",ink);
- txt(a,"SITE INTERNET",425,289,9,"F2","0.10 0.27 0.60");txt(a,(summary.online?.quantity||0)+" livres  |  "+money(summary.online?.revenue),425,274,10,"F2",ink);
- txt(a,"A PROPOS DE CE RAPPORT",38,226,11,"F2",navy);
- txt(a,"Les ventes boutique sont issues des saisies au comptoir et des canaux physiques.",38,205,9,"F1",muted);
- txt(a,"Les ventes du site sont incluses uniquement lorsque le paiement est confirme.",38,190,9,"F1",muted);
- txt(a,"Les prix presentes sont les prix effectivement enregistres au moment de chaque vente.",38,175,9,"F1",muted);
- rule(a,38,145,W-76);txt(a,"Document de gestion interne - Librairie Horizon",38,125,8,"F1",muted);
- addPage(a.join("\n"));
- // Inventory table with weighted average unit price and total.
- inventoryPages.forEach((rows,idx)=>{let p=[];rect(p,0,H-78,W,78,navy);txt(p,"LIBRAIRIE HORIZON  /  INVENTAIRE DES VENTES",34,H-36,16,"F2","1 1 1");txt(p,range.label+"  -  Page "+(idx+1)+" / "+inventoryPages.length,35,H-58,9,"F1","0.88 0.91 0.96");
- const y0=H-112;rect(p,30,y0-8,W-60,28,blue);
- const cols=[38,310,478,552,658,806];const heads=["LIVRE","AUTEUR","QTE VENDUE","PRIX MOYEN","TOTAL VENDU"];heads.forEach((h,i)=>txt(p,h,cols[i],y0+2,8,"F2","1 1 1"));
- let y=y0-35;rows.forEach((b,i)=>{if(i%2===0)rect(p,30,y-7,W-60,25,paper);const avg=b.quantity?Math.round(b.revenue/b.quantity):0;txt(p,String(b.book_title).slice(0,43),cols[0],y,8,"F2",ink);txt(p,String(b.book_author||"-").slice(0,25),cols[1],y,8,"F1",muted);txt(p,String(b.quantity),cols[2],y,8,"F2",ink);txt(p,money(avg),cols[3],y,8,"F1",ink);txt(p,money(b.revenue),cols[4],y,8,"F2",navy);y-=25;});
- if(!rows.length)txt(p,"Aucune vente enregistree pour cette periode.",38,y0-38,10,"F1",muted);
- rule(p,30,35,W-60);txt(p,"Quantites et prix regroupes par livre et auteur. Prix moyen pondere = chiffre d'affaires / quantite.",34,20,7,"F1",muted);addPage(p.join("\n"));});
- // Transaction-level details, with actual unit price on every sale.
- detailPages.forEach((rows,idx)=>{let p=[];rect(p,0,H-78,W,78,navy);txt(p,"LIBRAIRIE HORIZON  /  DETAIL DES TRANSACTIONS",34,H-36,15,"F2","1 1 1");txt(p,range.label+"  -  Page "+(idx+1)+" / "+detailPages.length,35,H-58,9,"F1","0.88 0.91 0.96");
- const y0=H-112;rect(p,30,y0-8,W-60,28,blue);const x=[36,145,392,478,548,650,744];["DATE","LIVRE","AUTEUR","QTE","PRIX UNIT.","TOTAL","ORIGINE"].forEach((h,i)=>txt(p,h,x[i],y0+2,7,"F2","1 1 1"));
- let y=y0-34;rows.forEach((s,i)=>{if(i%2===0)rect(p,30,y-7,W-60,24,paper);txt(p,fmtDate(s.created_at).slice(0,16),x[0],y,7,"F1",muted);txt(p,String(s.book_title||"").slice(0,39),x[1],y,7,"F2",ink);txt(p,String(s.book_author||"-").slice(0,17),x[2],y,7,"F1",muted);txt(p,String(s.quantity),x[3],y,7,"F2",ink);txt(p,money(s.unit_price),x[4],y,7,"F1",ink);txt(p,money(s.total_amount),x[5],y,7,"F2",navy);txt(p,s.source==="Site internet"?"Site":"Boutique",x[6],y,7,"F2",s.source==="Site internet"?"0.10 0.27 0.60":"0.55 0.29 0.04");y-=24;});
- if(!rows.length)txt(p,"Aucune transaction enregistree.",38,y0-38,10,"F1",muted);
- rule(p,30,35,W-60);txt(p,"Detail des ventes - montants en FCFA.",34,20,7,"F1",muted);addPage(p.join("\n"));});
- objects[ catalogId-1 ]="<< /Type /Catalog /Pages "+pagesId+" 0 R >>";
- objects[ pagesId-1 ]="<< /Type /Pages /Kids ["+pageIds.map(id=>id+" 0 R").join(" ")+"] /Count "+pageIds.length+" >>";
+function ascii(v){return String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[’‘]/g,"'").replace(/[–—]/g,"-").replace(/[^\x20-\x7E]/g,"?");}
+function pdfEscape(v){return ascii(v).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");}
+function makePdf(lines){
+ const pages=[];for(let i=0;i<lines.length;i+=36)pages.push(lines.slice(i,i+36));if(!pages.length)pages.push(["Aucune vente pour cette periode."]);
+ const objects=[],add=o=>{objects.push(o);return objects.length;};
+ const catalogId=add(""),pagesId=add(""),fontId=add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>"),boldId=add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>"),pageIds=[];
+ pages.forEach((rows,index)=>{
+  let stream="0.05 0.10 0.23 rg 0 760 595 82 re f\n";
+  stream+="BT\n/F2 17 Tf\n1 1 1 rg\n42 790 Td\n(LIBRAIRIE HORIZON) Tj\n/F2 12 Tf\n0 -25 Td\n(RAPPORT DES VENTES) Tj\n/F1 8 Tf\n0 -18 Td\n("+pdfEscape("Gestion commerciale | Page "+(index+1)+" / "+pages.length)+") Tj\nET\n";
+  rows.forEach((line,i)=>{
+   const isHeader=/^(TABLEAU|DETAIL DES|SYNTHESE|VENTES PAR|LIVRE\s+\|)/.test(line);
+   const y=720-i*18;
+   if(isHeader)stream+="0.84 0.88 0.94 rg 38 "+(y-5)+" 520 16 re f\n";
+   stream+="BT\n/"+(isHeader?"F2":"F1")+" "+(isHeader?8:7.5)+" Tf\n"+(isHeader?"0.05 0.10 0.23":"0.12 0.16 0.23")+" rg\n42 "+y+" Td\n("+pdfEscape(line.slice(0,105))+") Tj\nET\n";
+  });
+  stream+="0.84 0.88 0.92 RG 0.6 w 38 32 m 557 32 l S\nBT /F1 7 Tf 0.39 0.44 0.53 rg 42 18 Td (Document interne - montants en FCFA) Tj ET";
+  const streamId=add("<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream");
+  const pageId=add("<< /Type /Page /Parent "+pagesId+" 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 "+fontId+" 0 R /F2 "+boldId+" 0 R >> >> /Contents "+streamId+" 0 R >>");pageIds.push(pageId);
+ });
+ objects[catalogId-1]="<< /Type /Catalog /Pages "+pagesId+" 0 R >>";
+ objects[pagesId-1]="<< /Type /Pages /Kids ["+pageIds.map(id=>id+" 0 R").join(" ")+"] /Count "+pageIds.length+" >>";
  let pdf="%PDF-1.4\n",offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\n"+obj+"\nendobj\n";});
  const xref=pdf.length;pdf+="xref\n0 "+(objects.length+1)+"\n0000000000 65535 f \n";for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \n";pdf+="trailer\n<< /Size "+(objects.length+1)+" /Root "+catalogId+" 0 R >>\nstartxref\n"+xref+"\n%%EOF";return new TextEncoder().encode(pdf);
 }
@@ -91,10 +65,14 @@ export async function onRequestGet({request,env}){
   const params=new URL(request.url).searchParams,range=periodRange(params);if(!range)return json({success:false,message:"Période invalide."},400);
   const report=await getReport(env.DB,range);
   if(params.get("format")==="pdf"){
-   const lines=["LIBRAIRIE HORIZON - RAPPORT DES VENTES",range.label,"Periode : "+range.start+" au "+addDays(range.end,-1)," ","Nombre de ventes : "+report.summary.saleCount,"Quantites vendues : "+report.summary.quantity,"Chiffre d'affaires total : "+report.summary.revenue.toLocaleString("fr-FR")+" FCFA","VENTES EN BOUTIQUE : "+report.summary.store.quantity+" livre(s) - "+report.summary.store.revenue.toLocaleString("fr-FR")+" FCFA","VENTES SUR LE SITE : "+report.summary.online.quantity+" livre(s) - "+report.summary.online.revenue.toLocaleString("fr-FR")+" FCFA"," ","DETAIL DES VENTES","Origine | Date/heure | Livre | Auteur | Qte | Prix unite | Total | Canal"];
-   for(const sale of report.sales)lines.push(sale.source+" | "+sale.created_at+" | "+sale.book_title+" | "+(sale.book_author||"-")+" | "+sale.quantity+" | "+sale.unit_price+" | "+sale.total_amount+" | "+sale.sales_channel);
-   lines.push(" ","LIVRES LES PLUS VENDUS");for(const b of report.bestSellers)lines.push(b.book_title+" : "+b.quantity+" exemplaire(s) - "+Number(b.revenue).toLocaleString("fr-FR")+" FCFA");
-   const bytes=makePdf(report,range);return new Response(bytes,{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="rapport-ventes-'+range.type+'-'+range.value+'.pdf"',"Cache-Control":"no-store"}});
+   const money=n=>Number(n||0).toLocaleString("fr-FR")+" FCFA";
+   const fit=(v,n)=>String(v??"-").replace(/[|\r\n]/g," ").slice(0,n).padEnd(n," ");
+   const lines=["SYNTHESE GENERALE","Periode : "+range.start+" au "+addDays(range.end,-1),"Nombre de ventes : "+report.summary.saleCount,"Quantite totale vendue : "+report.summary.quantity+" livres","Chiffre d'affaires : "+money(report.summary.revenue),"","VENTES PAR ORIGINE","Boutique : "+report.summary.store.quantity+" livres | "+money(report.summary.store.revenue),"Site internet : "+report.summary.online.quantity+" livres | "+money(report.summary.online.revenue),"","TABLEAU D'INVENTAIRE DES LIVRES VENDUS","LIVRE".padEnd(25)+" | "+"AUTEUR".padEnd(18)+" | QTE | PRIX MOYEN".padEnd(17)+" | TOTAL VENDU","-".repeat(92)];
+   for(const b of report.bestSellers){const avg=b.quantity?Math.round(b.revenue/b.quantity):0;lines.push(fit(b.book_title,25)+" | "+fit(b.book_author||"-",18)+" | "+String(b.quantity).padStart(3)+" | "+fit(money(avg),17)+" | "+money(b.revenue));}
+   lines.push("","DETAIL DES TRANSACTIONS","ORIGINE | DATE/HEURE | LIVRE | AUTEUR | QTE | PRIX UNITAIRE | TOTAL | CANAL","-".repeat(92));
+   for(const sale of report.sales)lines.push(sale.source+" | "+sale.created_at+" | "+sale.book_title+" | "+(sale.book_author||"-")+" | "+sale.quantity+" | "+money(sale.unit_price)+" | "+money(sale.total_amount)+" | "+sale.sales_channel);
+   lines.push("","Prix moyen pondere = chiffre d'affaires du livre divise par la quantite vendue.","Les ventes du site sont comptees uniquement apres confirmation du paiement.","Rapport genere automatiquement par Librairie Horizon.");
+   const bytes=makePdf(lines);return new Response(bytes,{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="rapport-ventes-'+range.type+'-'+range.value+'.pdf"',"Cache-Control":"no-store"}});
   }
   return json({success:true,period:range, ...report});
  }catch{return json({success:false,message:"Impossible de lire les ventes de la boutique."},500);}
