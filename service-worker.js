@@ -1,5 +1,5 @@
-const CACHE_NAME='librairie-horizon-v2';
-const APP_SHELL=['/','/index.html','/manifest.webmanifest','/icons/icon.svg'];
+const CACHE_NAME='librairie-horizon-v3';
+const APP_SHELL=['/','/index.html','/manifest.webmanifest','/icons/icon.svg?v=3'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(APP_SHELL)).then(()=>self.skipWaiting()));
 });
