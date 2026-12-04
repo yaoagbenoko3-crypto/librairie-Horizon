@@ -182,7 +182,7 @@ let cart=[];let currentShippingQuote=null;
 const cartDialog=el('cartDialog');
 function saveCart(){try{localStorage.setItem('lh_cart',JSON.stringify(cart));}catch{}renderCart();}
 function loadCart(){try{const data=JSON.parse(localStorage.getItem('lh_cart')||'[]');if(Array.isArray(data))cart=data.filter(x=>x&&x.id&&Number.isInteger(x.quantity)&&x.quantity>0);}catch{cart=[];}renderCart();}
-const customerPrice=basePrice=>Math.round(Number(basePrice||0)*1.10);
+const customerPrice=basePrice=>Math.round(Number(basePrice||0));
 function renderCart(){
  el('cartCount').textContent=cart.reduce((n,x)=>n+x.quantity,0);
  el('cartLines').innerHTML=cart.length?cart.map(item=>{const price=customerPrice(item.basePrice??item.price);return '<div class="cart-line"><div><strong>'+escapeHtml(item.title)+'</strong><small>'+money(price)+' / unité</small></div><input type="number" min="1" max="30" value="'+item.quantity+'" data-cart-qty="'+escapeHtml(item.id)+'" aria-label="Quantité pour '+escapeHtml(item.title)+'"><strong>'+money(price*item.quantity)+'</strong><button type="button" class="cart-remove" data-cart-remove="'+escapeHtml(item.id)+'" aria-label="Retirer '+escapeHtml(item.title)+'">×</button></div>';}).join(''):'<div class="cart-empty">Votre panier est vide. Ajoutez un livre pour commencer.</div>';
