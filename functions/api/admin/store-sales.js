@@ -16,6 +16,9 @@ async function ensureSchema(db){
  await db.prepare("CREATE TABLE IF NOT EXISTS store_sales (id TEXT PRIMARY KEY, book_id TEXT, book_title TEXT NOT NULL, book_author TEXT, quantity INTEGER NOT NULL CHECK(quantity>0), unit_price INTEGER NOT NULL CHECK(unit_price>=0), total_amount INTEGER NOT NULL CHECK(total_amount>=0), sales_channel TEXT NOT NULL DEFAULT 'Boutique', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
  await db.prepare("CREATE INDEX IF NOT EXISTS idx_store_sales_created ON store_sales(created_at)").run();
  await db.prepare("CREATE INDEX IF NOT EXISTS idx_store_sales_book ON store_sales(book_id)").run();
+ const cols=await db.prepare("PRAGMA table_info(store_sales)").all();
+ if(!(cols.results||[]).some(c=>c.name==="status"))await db.prepare("ALTER TABLE store_sales ADD COLUMN status TEXT NOT NULL DEFAULT 'Validée'").run();
+ if(!(cols.results||[]).some(c=>c.name==="cancelled_at"))await db.prepare("ALTER TABLE store_sales ADD COLUMN cancelled_at TEXT").run();
 }
 function ascii(v){return String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[’‘]/g,"'").replace(/[–—]/g,"-").replace(/[^\x20-\x7E]/g,"?");}
 function pdfEscape(v){return ascii(v).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");}
@@ -43,8 +46,8 @@ function makePdf(lines){
 }
 async function getReport(db,range){
  const [storeSummary,storeRows,onlineSummary,onlineRows]=await Promise.all([
-  db.prepare("SELECT COUNT(*) AS sale_count,COALESCE(SUM(quantity),0) AS quantity,COALESCE(SUM(total_amount),0) AS revenue FROM store_sales WHERE date(created_at)>=date(?) AND date(created_at)<date(?)").bind(range.start,range.end).first(),
-  db.prepare("SELECT id,book_title,book_author,quantity,unit_price,total_amount,sales_channel,created_at FROM store_sales WHERE date(created_at)>=date(?) AND date(created_at)<date(?) ORDER BY created_at DESC LIMIT 1000").bind(range.start,range.end).all(),
+  db.prepare("SELECT COUNT(*) AS sale_count,COALESCE(SUM(quantity),0) AS quantity,COALESCE(SUM(total_amount),0) AS revenue FROM store_sales WHERE COALESCE(status,'Validée')='Validée' AND date(created_at)>=date(?) AND date(created_at)<date(?)").bind(range.start,range.end).first(),
+  db.prepare("SELECT id,book_id,book_title,book_author,quantity,unit_price,total_amount,sales_channel,created_at,COALESCE(status,'Validée') AS status FROM store_sales WHERE date(created_at)>=date(?) AND date(created_at)<date(?) ORDER BY created_at DESC LIMIT 1000").bind(range.start,range.end).all(),
   db.prepare("SELECT COUNT(DISTINCT o.id) AS sale_count,COALESCE(SUM(i.quantity),0) AS quantity,COALESCE(SUM(i.subtotal),0) AS revenue FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.payment_status='Payée' AND o.order_status!='Annulée' AND date(COALESCE(o.paid_at,o.created_at))>=date(?) AND date(COALESCE(o.paid_at,o.created_at))<date(?)").bind(range.start,range.end).first(),
   db.prepare("SELECT o.id,i.book_title,COALESCE(b.author,'') AS book_author,i.quantity,i.unit_price,i.subtotal AS total_amount,'Site internet' AS sales_channel,COALESCE(o.paid_at,o.created_at) AS created_at FROM orders o JOIN order_items i ON i.order_id=o.id LEFT JOIN books b ON b.id=i.book_id WHERE o.payment_status='Payée' AND o.order_status!='Annulée' AND date(COALESCE(o.paid_at,o.created_at))>=date(?) AND date(COALESCE(o.paid_at,o.created_at))<date(?) ORDER BY COALESCE(o.paid_at,o.created_at) DESC LIMIT 1000").bind(range.start,range.end).all()
  ]);
@@ -76,6 +79,58 @@ export async function onRequestGet({request,env}){
   }
   return json({success:true,period:range, ...report});
  }catch{return json({success:false,message:"Impossible de lire les ventes de la boutique."},500);}
+}
+
+export async function onRequestPatch({request,env}){
+ if(!env?.DB)return json({success:false,message:"Base de données indisponible."},503);
+ try{
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
+  await ensureSchema(env.DB);
+  const b=await request.json(),id=clean(b.id,100),title=clean(b.title,200),author=clean(b.author,200),channel=clean(b.channel||"Boutique",40)||"Boutique",quantity=Number(b.quantity),unitPrice=Number(b.unitPrice);
+  if(!id||!title||!Number.isSafeInteger(quantity)||quantity<1||quantity>10000||!Number.isSafeInteger(unitPrice)||unitPrice<0||unitPrice>100000000)return json({success:false,message:"Vérifie les informations de la vente."},400);
+  const sale=await env.DB.prepare("SELECT * FROM store_sales WHERE id=?").bind(id).first();
+  if(!sale)return json({success:false,message:"Vente introuvable."},404);
+  if(sale.status==="Annulée")return json({success:false,message:"Une vente annulée ne peut plus être modifiée."},409);
+  const total=quantity*unitPrice;if(!Number.isSafeInteger(total)||total>100000000000)return json({success:false,message:"Montant total trop élevé."},400);
+  const delta=Number(sale.quantity)-quantity;
+  if(sale.book_id&&delta!==0){
+   const stock=await env.DB.prepare("SELECT stock_quantity FROM books WHERE id=?").bind(sale.book_id).first();
+   if(!stock)return json({success:false,message:"Livre lié à cette vente introuvable."},409);
+   if(delta<0&&Number(stock.stock_quantity)<-delta)return json({success:false,message:"Stock insuffisant pour augmenter la quantité vendue."},409);
+   const changed=await env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity+?,stock_status=CASE WHEN stock_quantity+?>0 AND stock_status='Épuisé' THEN 'En stock' WHEN stock_quantity+?<=0 THEN 'Épuisé' ELSE stock_status END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND stock_quantity+?>=0").bind(delta,delta,delta,sale.book_id,delta).run();
+   if(!changed.meta?.changes)return json({success:false,message:"Mise à jour du stock impossible."},409);
+  }
+  const updated=await env.DB.prepare("UPDATE store_sales SET book_title=?,book_author=?,quantity=?,unit_price=?,total_amount=?,sales_channel=? WHERE id=? AND COALESCE(status,'Validée')='Validée'").bind(title,author||null,quantity,unitPrice,total,channel,id).run();
+  if(!updated.meta?.changes){
+   if(sale.book_id&&delta!==0)await env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity-?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(delta,sale.book_id).run();
+   return json({success:false,message:"La vente a changé entre-temps. Actualise la page."},409);
+  }
+  await writeAudit(env.DB,admin,"Vente boutique","Modification",id,title+" × "+quantity+" · "+total+" FCFA");
+  return json({success:true,message:"Vente modifiée. Le stock a été ajusté.",totalAmount:total});
+ }catch{return json({success:false,message:"Modification de la vente impossible."},500);}
+}
+export async function onRequestDelete({request,env}){
+ if(!env?.DB)return json({success:false,message:"Base de données indisponible."},503);
+ try{
+  const admin=await requireAdmin(request,env);if(!admin)return json({success:false,message:"Authentification requise."},401);
+  await ensureSchema(env.DB);
+  const id=clean(new URL(request.url).searchParams.get("id"),100);
+  if(!id)return json({success:false,message:"Identifiant de vente manquant."},400);
+  const sale=await env.DB.prepare("SELECT * FROM store_sales WHERE id=?").bind(id).first();
+  if(!sale)return json({success:false,message:"Vente introuvable."},404);
+  if(sale.status==="Annulée")return json({success:false,message:"Cette vente est déjà annulée."},409);
+  if(sale.book_id){
+   const restored=await env.DB.prepare("UPDATE books SET stock_quantity=stock_quantity+?,stock_status=CASE WHEN stock_status='Épuisé' THEN 'En stock' ELSE stock_status END,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(Number(sale.quantity),sale.book_id).run();
+   if(!restored.meta?.changes)return json({success:false,message:"Impossible de restituer le stock du livre."},409);
+  }
+  const cancelled=await env.DB.prepare("UPDATE store_sales SET status='Annulée',cancelled_at=CURRENT_TIMESTAMP WHERE id=? AND COALESCE(status,'Validée')='Validée'").bind(id).run();
+  if(!cancelled.meta?.changes){
+   if(sale.book_id)await env.DB.prepare("UPDATE books SET stock_quantity=MAX(0,stock_quantity-?),updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(Number(sale.quantity),sale.book_id).run();
+   return json({success:false,message:"La vente a déjà été modifiée. Actualise la page."},409);
+  }
+  await writeAudit(env.DB,admin,"Vente boutique","Annulation",id,sale.book_title+" × "+sale.quantity+" · "+sale.total_amount+" FCFA");
+  return json({success:true,message:"Vente annulée. Le stock a été restitué si le livre était lié au catalogue."});
+ }catch{return json({success:false,message:"Annulation de la vente impossible."},500);}
 }
 export async function onRequestPost({request,env}){
  if(!env?.DB)return json({success:false,message:"Base de données indisponible."},503);
