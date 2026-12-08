@@ -31,16 +31,18 @@ export async function onRequestPost({request,env}){
   if(Number(rate?.attempt_count||0)>12)return json({success:false,message:"Trop de demandes depuis ce réseau. Réessayez plus tard ou contactez la librairie."},429);
   const items=[];
   for(const [id,quantity] of quantities){
-   const book=await env.DB.prepare("SELECT id,title,price,stock_quantity,stock_status FROM books WHERE id=? AND is_active=1").bind(id).first();
+   const book=await env.DB.prepare("SELECT id,title,price,base_price,stock_quantity,stock_status FROM books WHERE id=? AND is_active=1").bind(id).first();
    if(!book)return json({success:false,message:"Un livre du panier n'est plus disponible. Actualisez le catalogue."},404);
    const price=Number(book.price);
    if(!Number.isFinite(price)||price<=0)return json({success:false,message:"Le prix de « "+book.title+" » doit être renseigné par la librairie avant la commande."},409);
    if(["Épuisé","out"].includes(book.stock_status))return json({success:false,message:"« "+book.title+" » est actuellement épuisé."},409);
    const onOrder=String(book.stock_status).toLowerCase().includes("commande");
    if(!onOrder&&Number(book.stock_quantity)<quantity)return json({success:false,message:"Stock insuffisant pour « "+book.title+" ». Quantité disponible : "+Number(book.stock_quantity)+"."},409);
-   items.push({id,title:book.title,quantity,price,subtotal:price*quantity,reserve:!onOrder});
+   items.push({id,title:book.title,quantity,price,basePrice:book.base_price==null?null:Number(book.base_price),subtotal:price*quantity,reserve:!onOrder});
   }
-  const subtotal=items.reduce((sum,item)=>sum+item.subtotal,0),partnerFee=items.reduce((sum,item)=>sum+Math.round(item.price*0.10)*item.quantity,0),shippingFee=Number(shipping.fee||0),total=subtotal+partnerFee+shippingFee;
+  let partnerId=null,partnerRate=10;
+  if(referralCode){const partner=await env.DB.prepare("SELECT id,commission_rate FROM partners WHERE referral_code=? AND status='Approuvé'").bind(referralCode).first();if(partner){partnerId=partner.id;partnerRate=Number(partner.commission_rate||10);}}
+  const subtotal=items.reduce((sum,item)=>sum+item.subtotal,0),partnerFee=partnerId?items.reduce((sum,item)=>sum+(item.basePrice===null?0:Math.round(item.basePrice*partnerRate/100)*item.quantity),0):0,shippingFee=Number(shipping.fee||0),total=subtotal+shippingFee;
   if(!Number.isSafeInteger(Math.round(total))||total<=0)return json({success:false,message:"Le montant de la commande est invalide."},409);
   if(body.paymentMethod==="Tchin"&&(total<100||total>100000000))return json({success:false,message:"Le paiement Mobile Money accepte les commandes de 100 à 100 000 000 FCFA."},409);
   for(const item of items.filter(x=>x.reserve)){
@@ -48,8 +50,6 @@ export async function onRequestPost({request,env}){
    if(!update.meta?.changes)throw new Error("STOCK_CHANGED:"+item.title);
    reserved.push(item);
   }
-  let partnerId=null;
-  if(referralCode){const partner=await env.DB.prepare("SELECT id FROM partners WHERE referral_code=? AND status='Approuvé'").bind(referralCode).first();if(partner)partnerId=partner.id;}
   const customerId=crypto.randomUUID(),orderId=crypto.randomUUID();
   const statements=[
    env.DB.prepare("INSERT INTO customers(id,full_name,phone,email,country,city) VALUES(?,?,?,?,?,?)").bind(customerId,name,phone,email||null,country,city),
